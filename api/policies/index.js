@@ -1,5 +1,10 @@
 import { neon } from '@neondatabase/serverless';
 import { handleCors } from '../_cors.js';
+import {
+  getPoliciesForQrExport,
+  getPoliciesPaginated,
+  getPoliciesSummary,
+} from '../_policies-service.js';
 
 const sql = neon(process.env.DATABASE_URL);
 
@@ -8,6 +13,31 @@ export default async function handler(req, res) {
   
   try {
     if (req.method === 'GET') {
+      const { summary, fields, page, limit, search, full } = req.query || {};
+
+      if (summary === 'true' || summary === '1') {
+        const data = await getPoliciesSummary(sql);
+        res.setHeader('Cache-Control', 'private, no-cache');
+        return res.status(200).json(data);
+      }
+
+      if (fields === 'qr') {
+        const rows = await getPoliciesForQrExport(sql);
+        res.setHeader('Cache-Control', 'private, no-cache');
+        return res.status(200).json(rows);
+      }
+
+      if (page !== undefined || limit !== undefined || search !== undefined) {
+        const data = await getPoliciesPaginated(sql, {
+          page,
+          limit,
+          search,
+          full: full === 'true' || full === '1',
+        });
+        res.setHeader('Cache-Control', 'private, no-cache');
+        return res.status(200).json(data);
+      }
+
       const policies = await sql`SELECT * FROM yellow_card_policies ORDER BY id DESC`;
       return res.status(200).json(policies);
     }

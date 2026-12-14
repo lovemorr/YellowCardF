@@ -1,8 +1,5 @@
 import { jwtVerify } from 'jose';
-import { neon } from '@neondatabase/serverless';
 import { handleCors } from '../_cors.js';
-
-const sql = neon(process.env.DATABASE_URL);
 
 export default async function handler(req, res) {
   if (handleCors(req, res)) return;
@@ -23,13 +20,12 @@ export default async function handler(req, res) {
     const secret = new TextEncoder().encode(process.env.JWT_SECRET);
     const { payload } = await jwtVerify(token, secret);
 
-    const result = await sql`SELECT id, username FROM admin_users WHERE id = ${payload.userId}`;
-    
-    if (result.length === 0) {
-      return res.status(401).json({ error: 'User not found' });
+    if (!payload?.userId || !payload?.username) {
+      return res.status(401).json({ error: 'Invalid token' });
     }
 
-    return res.status(200).json({ user: result[0] });
+    res.setHeader('Cache-Control', 'private, no-store');
+    return res.status(200).json({ user: { id: payload.userId, username: payload.username } });
   } catch (error) {
     console.error('Auth check error:', error);
     return res.status(401).json({ error: 'Invalid token' });

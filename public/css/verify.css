@@ -1,0 +1,73 @@
+*, *::before, *::after { box-sizing: border-box; }
+html { font-family: sans-serif; -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  font-size: 14px;
+  line-height: 1.42857143;
+  color: #333;
+  background-color: #fff;
+}
+a { color: #337ab7; text-decoration: none; }
+a:hover, a:focus { color: #23527c; text-decoration: underline; }
+.text-center { text-align: center; }
+.row { margin: 0 auto; padding: 0 12px; }
+.navbar { min-height: 35px; position: relative; }
+.navbar-static-top { border-width: 0 0 1px; }
+.navbar-brand {
+  display: inline-block;
+  padding: 5px 15px;
+  height: 30px;
+  font-size: 24px;
+  line-height: 20px;
+  margin-top: 2px;
+  color: #777;
+  text-decoration: none;
+}
+.navbar-brand:hover { text-decoration: none; color: #5e5e5e; }
+.custom-page-header {
+  font-size: 26px;
+  margin: 12px 3px;
+  font-weight: bold;
+}
+.custom-small-header {
+  font-size: 22px;
+  font-weight: bold;
+}
+.bg-success { background-color: #dff0d8; }
+.bg-danger {
+  background-color: #F2DEDE;
+  color: #595959;
+  font-size: 22px;
+  font-style: italic;
+}
+.table-wrap { width: 100%; overflow-x: auto; }
+.table {
+  width: 100%;
+  max-width: 100%;
+  margin-bottom: 20px;
+  border-collapse: collapse;
+  border-spacing: 0;
+}
+.table th { text-align: left; }
+.table > thead { border-top: 1px solid #dee3ea; }
+.table > thead > tr > th,
+.table > tbody > tr > td {
+  padding: 6px 10px;
+  line-height: 1.42857143;
+  vertical-align: middle;
+  border-top: 1px solid #edf2f7;
+}
+.table > thead > tr > th {
+  font-weight: bold;
+  text-transform: uppercase;
+  font-size: 12px;
+  color: #808080;
+  border-bottom: 2px solid #ddd;
+}
+.table > tbody > tr > td { color: #526273; }
+.table > tbody > tr:last-child td { border-bottom: 1px solid #dddddd; }
+.table-bordered { border: 1px solid #ddd; }
+.table-bordered > thead > tr > th,
+.table-bordered > tbody > tr > td { border: 1px solid #ddd; }
+.table-striped > tbody > tr:nth-of-type(odd) { background-color: #f9f9f9; }

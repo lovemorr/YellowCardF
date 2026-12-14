@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useRef } from "react"
 import { useRouter } from "next/navigation"
 import { DashboardLayout } from "@/components/dashboard-layout"
 import { Button } from "@/components/ui/button"
@@ -44,33 +44,42 @@ export default function NewPolicyPage() {
   const router = useRouter()
 
   const [lastPrefix, setLastPrefix] = useState("")
+  const nbTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const nbAbortRef = useRef<AbortController | null>(null)
 
   useEffect(() => {
     getMe().catch(() => router.push("/login"))
+    return () => {
+      if (nbTimerRef.current) clearTimeout(nbTimerRef.current)
+      nbAbortRef.current?.abort()
+    }
   }, [router])
 
-  // Auto-fill NB contact based on country prefix
-  const handleYellowCardChange = async (value: string) => {
-    setForm({ ...form, yellow_card_number: value })
-    
-    // Extract country prefix (first 2 letters)
+  // Auto-fill NB contact based on country prefix (debounced + abortable)
+  const handleYellowCardChange = (value: string) => {
+    setForm((prev) => ({ ...prev, yellow_card_number: value }))
+
     const prefix = value.substring(0, 2).toUpperCase()
-    
-    // Only fetch if prefix changed and is 2+ chars, and NB contact is empty
     if (prefix.length >= 2 && prefix !== lastPrefix && !form.issuing_nb_contact) {
       setLastPrefix(prefix)
-      try {
-        const result = await getNBContact(prefix)
-        if (result.issuing_nb_contact) {
-          setForm(prev => ({ 
-            ...prev, 
-            yellow_card_number: value,
-            issuing_nb_contact: result.issuing_nb_contact 
-          }))
+      if (nbTimerRef.current) clearTimeout(nbTimerRef.current)
+      nbAbortRef.current?.abort()
+
+      nbTimerRef.current = setTimeout(async () => {
+        const controller = new AbortController()
+        nbAbortRef.current = controller
+        try {
+          const result = await getNBContact(prefix, controller.signal)
+          if (result.issuing_nb_contact) {
+            setForm((prev) => ({
+              ...prev,
+              issuing_nb_contact: prev.issuing_nb_contact || result.issuing_nb_contact,
+            }))
+          }
+        } catch {
+          // Silently ignore aborted or missing prefix lookups
         }
-      } catch (err) {
-        // Silently fail - just don't prefill
-      }
+      }, 250)
     }
   }
 
@@ -91,6 +100,7 @@ export default function NewPolicyPage() {
 
   const handleAddAnother = () => {
     setForm({ secretariat_contact: DEFAULT_SECRETARIAT_CONTACT })
+    setLastPrefix("")
     setCreated(false)
     setCreatedYellowCard("")
   }
@@ -100,7 +110,7 @@ export default function NewPolicyPage() {
     return (
       <DashboardLayout title="Policy Created">
         <div className="max-w-md mx-auto space-y-6">
-          <Card className="border-border dark:border-slate-800/50 bg-card dark:bg-slate-900/50 backdrop-blur-sm">
+          <Card className="border-border dark:border-slate-800/50 bg-card dark:bg-slate-900/50">
             <CardContent className="pt-6 text-center space-y-4">
               <div className="mx-auto h-16 w-16 rounded-full bg-emerald-500/10 flex items-center justify-center">
                 <CheckCircle className="h-8 w-8 text-emerald-500" />
@@ -144,7 +154,7 @@ export default function NewPolicyPage() {
           </Link>
         </Button>
 
-        <Card className="border-border dark:border-slate-800/50 bg-card dark:bg-slate-900/50 backdrop-blur-sm">
+        <Card className="border-border dark:border-slate-800/50 bg-card dark:bg-slate-900/50">
           <CardHeader className="border-b border-border dark:border-slate-800/50">
             <div className="flex items-center gap-3">
               <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-blue-500/20">

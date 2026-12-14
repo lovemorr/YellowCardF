@@ -11,9 +11,58 @@
 
     <title>e-YC | Yellow Card Verification</title>
 
-    <link href="css/app.bundle.css" rel="stylesheet">
-
     <style>
+        *, *::before, *::after { box-sizing: border-box; }
+        body {
+            margin: 0;
+            font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+            font-size: 14px;
+            line-height: 1.42857143;
+            color: #333;
+            background-color: #fff;
+        }
+        a { color: #337ab7; text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        .text-center { text-align: center; }
+        .nav-bar-wrap { border-bottom: 1px solid #e2e2e2; }
+        .navbar-header {
+            padding: 10px 15px 15px;
+            margin: 0 auto;
+            max-width: 420px;
+            text-align: center;
+        }
+        .navbar-brand {
+            display: inline-block;
+            font-size: 24px;
+            line-height: 28px;
+            color: #777;
+            text-decoration: none;
+        }
+        .navbar-brand:hover { text-decoration: none; }
+        .verify-container {
+            width: 100%;
+            max-width: 550px;
+            margin: 0 auto;
+            padding: 0 12px;
+        }
+        .table {
+            width: 100%;
+            margin-bottom: 20px;
+            border-collapse: collapse;
+        }
+        .table th, .table td {
+            padding: 6px 10px;
+            border-top: 1px solid #edf2f7;
+            vertical-align: middle;
+            text-align: left;
+            word-break: break-word;
+        }
+        .table thead th {
+            border-top: 1px solid #dee3ea;
+            border-bottom: 2px solid #ddd;
+        }
+        .table tbody td { color: #526273; }
+        .table tbody tr:last-child td { border-bottom: 1px solid #dddddd; }
         .error-message {
             color: #721c24;
             background-color: #f8d7da;
@@ -22,13 +71,16 @@
             border-radius: 0.25rem;
         }
         #tableHeading {
-             display: block;
-             margin-bottom: 1rem;
+            display: block;
+            margin-bottom: 1rem;
+            padding: 6px 10px;
+            font-size: 22px;
+            font-weight: bold;
         }
+        .bg-success { background-color: #dff0d8; color: #333; }
         .bg-danger {
             background-color: #F2DEDE;
-            color: #808080;
-            font-family: 'Porient One', sans-serif;
+            color: #595959;
             font-size: 22px;
             font-style: italic;
         }
@@ -37,51 +89,46 @@
             font-weight: bold;
         }
         #policyTableBody.invalid-card-body td {
-             padding: 0.75rem 1.25rem;
-             font-style: italic;
-             color: #6c757d;
-             text-align: center;
+            padding: 0.75rem 1.25rem;
+            font-style: italic;
+            color: #6c757d;
+            text-align: center;
         }
     </style>
 </head>
 
 <body>
-    <div style="border-bottom: #e2e2e2 1px solid;">
-        <nav class="navbar navbar-static-top" role="navigation"
-            style="margin-bottom: 0; padding-left: 50px; padding-right: 50px;">
-            <div class="navbar-header"
-                style="padding-bottom:15px; padding-top:10px; margin: auto; width: 420px; float: none;">
-                <a class="navbar-brand" href="/"><span style="color : #48bbb4">e-</span><span
-                        style="color : #ff6444">YC</span>
+    <div class="nav-bar-wrap">
+        <nav class="navbar navbar-static-top" role="navigation">
+            <div class="navbar-header">
+                <a class="navbar-brand" href="/"><span style="color: #48bbb4">e-</span><span
+                        style="color: #ff6444">YC</span>
                     Yellow Card Verification</a>
             </div>
         </nav>
     </div>
 
-    <div class="row ng-scope">
-        <div style="width: 550px; margin: 0 auto; float: none;">
-            <div class="password-reset-div">
-                <h5 class="custom-page-header text-center"></h5>
+    <div class="verify-container">
+        <div class="password-reset-div">
+            <h5 class="custom-page-header text-center"></h5>
 
-                <table class="table" id="policyTable">
-                    <thead>
-                        <tr>
-                            <th colspan="2">
-                                <span class="custom-small-header text-center" id="tableHeading">
-                                    Loading...
-                                </span>
-                            </th>
-                        </tr>
-                    </thead>
-                    <tbody id="policyTableBody">
-                        <tr><td colspan="2">Initializing... Please wait.</td></tr>
-                    </tbody>
-                </table>
-
-            </div>
-            <div class="text-center" style="margin-top: 30px;">
-                © 2023 <a href="http://ycmis.comesa.int">COMESA Yellow Card</a> All rights reserved.
-            </div>
+            <table class="table" id="policyTable">
+                <thead>
+                    <tr>
+                        <th colspan="2">
+                            <span class="custom-small-header text-center" id="tableHeading">
+                                Loading...
+                            </span>
+                        </th>
+                    </tr>
+                </thead>
+                <tbody id="policyTableBody">
+                    <tr><td colspan="2">Initializing... Please wait.</td></tr>
+                </tbody>
+            </table>
+        </div>
+        <div class="text-center" style="margin-top: 30px; padding-bottom: 24px;">
+            © 2023 <a href="http://ycmis.comesa.int">COMESA Yellow Card</a> All rights reserved.
         </div>
     </div>
 
@@ -91,19 +138,25 @@
         const tableBody = document.getElementById('policyTableBody');
 
         function getQueryParameter(name) {
-            const urlParams = new URLSearchParams(window.location.search);
-            return urlParams.get(name);
+            return new URLSearchParams(window.location.search).get(name);
         }
 
         function displayError(message) {
             tableHeading.textContent = 'Error Occurred';
             tableHeading.classList.remove('bg-success', 'bg-danger');
-            tableBody.innerHTML = `<tr><td colspan="2" class="error-message">${message}</td></tr>`;
+            tableBody.innerHTML = '';
+            const row = document.createElement('tr');
+            const cell = document.createElement('td');
+            cell.colSpan = 2;
+            cell.className = 'error-message';
+            cell.textContent = message;
+            row.appendChild(cell);
+            tableBody.appendChild(row);
             tableBody.className = '';
         }
 
         function formatDate(date) {
-            if (!(date instanceof Date) || isNaN(date)) { return 'Invalid Date'; }
+            if (!(date instanceof Date) || isNaN(date)) return 'Invalid Date';
             const day = String(date.getDate()).padStart(2, '0');
             const month = String(date.getMonth() + 1).padStart(2, '0');
             const year = date.getFullYear();
@@ -114,9 +167,6 @@
         }
 
         function populateTable(policy) {
-            tableBody.innerHTML = '';
-            tableBody.className = '';
-
             const fields = [
                 ["Verification Timestamp", "verification_timestamp"], ["PIC Name", "pic_name"],
                 ["Yellow Card Number", "yellow_card_number"], ["Policy Number", "policy_number"],
@@ -129,19 +179,25 @@
                 ["Issuing NB Contact", "issuing_nb_contact"], ["Secretariat Contact", "secretariat_contact"]
             ];
             const verificationTime = formatDate(new Date());
+            const fragment = document.createDocumentFragment();
 
             fields.forEach(([label, key]) => {
-                const row = tableBody.insertRow();
-                const cell1 = row.insertCell(); cell1.textContent = label;
-                const cell2 = row.insertCell();
+                const row = document.createElement('tr');
+                const cell1 = document.createElement('td');
+                cell1.textContent = label;
+                const cell2 = document.createElement('td');
                 cell2.textContent = (key === "verification_timestamp") ? verificationTime : (policy[key] ?? '');
+                row.appendChild(cell1);
+                row.appendChild(cell2);
+                fragment.appendChild(row);
             });
+
+            tableBody.innerHTML = '';
+            tableBody.className = '';
+            tableBody.appendChild(fragment);
         }
 
         async function initializeAndLoad() {
-            tableBody.innerHTML = '<tr><td colspan="2">Loading policy details... Please wait.</td></tr>';
-            tableBody.className = '';
-
             const yellowCardNumber = getQueryParameter('yellow_card_number');
 
             if (!yellowCardNumber) {
@@ -151,9 +207,11 @@
 
             tableHeading.textContent = `Checking Yellow Card: ${yellowCardNumber}...`;
             tableHeading.classList.remove('bg-success', 'bg-danger');
+            tableBody.innerHTML = '<tr><td colspan="2">Loading policy details... Please wait.</td></tr>';
+            tableBody.className = '';
 
             try {
-                const res = await fetch(`${API_CONFIG.endpoints.verify}?yellow_card_number=${yellowCardNumber}`);
+                const res = await fetch(`${API_CONFIG.endpoints.verify}?yellow_card_number=${encodeURIComponent(yellowCardNumber)}`);
                 const data = await res.json();
 
                 if (!data.found) {
@@ -179,7 +237,7 @@
             }
         }
 
-        document.addEventListener('DOMContentLoaded', initializeAndLoad);
+        initializeAndLoad();
     </script>
 </body>
 </html>

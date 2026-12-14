@@ -39,16 +39,13 @@ export default function LoginPage() {
     <div className="min-h-screen flex items-center justify-center bg-background dark:bg-slate-950 p-4 relative overflow-hidden">
       {/* Background effects */}
       <div className="absolute inset-0 bg-gradient-to-br from-blue-500/5 via-transparent to-indigo-500/5 dark:from-blue-600/10 dark:to-indigo-600/10" />
-      <div className="absolute top-0 left-1/4 w-96 h-96 bg-blue-500/10 dark:bg-blue-500/20 rounded-full blur-3xl" />
-      <div className="absolute bottom-0 right-1/4 w-96 h-96 bg-indigo-500/10 dark:bg-indigo-500/20 rounded-full blur-3xl" />
-      
-      <Card className="w-full max-w-md border-border dark:border-slate-800/50 bg-card/80 dark:bg-slate-900/80 backdrop-blur-xl shadow-2xl relative">
+
+      <Card className="w-full max-w-md border-border dark:border-slate-800/50 bg-card dark:bg-slate-900 shadow-2xl relative">
         <CardHeader className="text-center pb-2">
           <div className="mx-auto mb-6 relative">
             <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-500 via-blue-600 to-indigo-600 shadow-xl shadow-blue-500/30">
               <Zap className="h-8 w-8 text-white" />
             </div>
-            <div className="absolute inset-0 h-16 w-16 rounded-2xl bg-blue-400/30 animate-ping" />
           </div>
           <CardTitle className="text-2xl font-bold tracking-tight text-foreground">
             e<span className="text-blue-500">-</span>YC Admin

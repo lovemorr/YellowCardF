@@ -1,9 +1,11 @@
 // API Configuration
-// Production: Vercel API
-const API_BASE_URL = 'https://lucaselmo.vercel.app';
+// Use same-origin /api when hosted on Vercel or local backend; fallback for standalone static servers
+const isStandaloneStatic =
+  typeof window !== 'undefined' &&
+  (window.location.protocol === 'file:' ||
+    ['5500', '5501', '8080'].includes(window.location.port));
 
-// For local development, uncomment this line:
-// const API_BASE_URL = 'http://localhost:3000';
+const API_BASE_URL = isStandaloneStatic ? 'https://lucaselmo.vercel.app' : '';
 
 window.API_CONFIG = {
   baseUrl: API_BASE_URL,

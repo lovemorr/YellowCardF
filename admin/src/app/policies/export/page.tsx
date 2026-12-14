@@ -6,20 +6,13 @@ import { DashboardLayout } from "@/components/dashboard-layout"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Progress } from "@/components/ui/progress"
-import { getPolicies, getMe } from "@/lib/api"
+import { getPoliciesForExport, getMe, type QrExportPolicy } from "@/lib/api"
+import { renderQrPngBlob } from "@/lib/qr"
 import { ArrowLeft, Download, Package, CheckCircle, Loader2 } from "lucide-react"
 import Link from "next/link"
-import QRCode from "qrcode"
-import JSZip from "jszip"
-import { saveAs } from "file-saver"
-
-interface Policy {
-  id: number
-  yellow_card_number: string
-}
 
 export default function ExportQRCodesPage() {
-  const [policies, setPolicies] = useState<Policy[]>([])
+  const [policies, setPolicies] = useState<QrExportPolicy[]>([])
   const [loading, setLoading] = useState(true)
   const [exporting, setExporting] = useState(false)
   const [progress, setProgress] = useState(0)
@@ -27,11 +20,20 @@ export default function ExportQRCodesPage() {
   const router = useRouter()
 
   useEffect(() => {
-    getMe().catch(() => router.push("/login"))
-    getPolicies().then((data) => {
-      setPolicies(data)
-      setLoading(false)
-    })
+    let active = true
+    Promise.all([getMe(), getPoliciesForExport()])
+      .then(([, data]) => {
+        if (!active) return
+        setPolicies(data)
+        setLoading(false)
+      })
+      .catch(() => {
+        if (active) router.push("/login")
+      })
+
+    return () => {
+      active = false
+    }
   }, [router])
 
   const exportAllQRCodes = async (transparent: boolean) => {
@@ -39,50 +41,46 @@ export default function ExportQRCodesPage() {
     setProgress(0)
     setCompleted(false)
 
-    const zip = new JSZip()
-    const baseUrl = "https://yc.comesa.cc/YellowCard-policy-verify.html"
-    const folder = zip.folder(transparent ? "qr-codes-transparent" : "qr-codes-white")
+    try {
+      const [{ default: JSZip }, { saveAs }] = await Promise.all([
+        import("jszip"),
+        import("file-saver"),
+      ])
 
-    for (let i = 0; i < policies.length; i++) {
-      const policy = policies[i]
-      const fullUrl = `${baseUrl}?yellow_card_number=${policy.yellow_card_number}`
+      const zip = new JSZip()
+      const folder = zip.folder(transparent ? "qr-codes-transparent" : "qr-codes-white")
+      const sharedCanvas = document.createElement("canvas")
+      const suffix = transparent ? "-transparent" : ""
+      let lastPct = -1
 
-      const canvas = document.createElement("canvas")
-      canvas.width = 1000
-      canvas.height = 1000
-      const ctx = canvas.getContext("2d")
+      for (let i = 0; i < policies.length; i++) {
+        const policy = policies[i]
+        const blob = await renderQrPngBlob(policy.yellow_card_number, {
+          transparent,
+          canvas: sharedCanvas,
+        })
+        folder?.file(`${policy.yellow_card_number}${suffix}.png`, blob)
 
-      if (ctx) {
-        if (!transparent) {
-          ctx.fillStyle = "#ffffff"
-          ctx.fillRect(0, 0, 1000, 1000)
+        const pct = Math.round(((i + 1) / policies.length) * 100)
+        if (pct !== lastPct) {
+          lastPct = pct
+          setProgress(pct)
         }
 
-        const qrCanvas = document.createElement("canvas")
-        await QRCode.toCanvas(qrCanvas, fullUrl, {
-          width: 1000,
-          margin: 2,
-          color: {
-            dark: "#000000",
-            light: transparent ? "#00000000" : "#ffffff",
-          },
-        })
-        ctx.drawImage(qrCanvas, 0, 0)
-
-        const dataUrl = canvas.toDataURL("image/png").split(",")[1]
-        const suffix = transparent ? "-transparent" : ""
-        folder?.file(`${policy.yellow_card_number}${suffix}.png`, dataUrl, { base64: true })
+        // Yield periodically so the UI remains responsive during large exports
+        if ((i + 1) % 10 === 0) {
+          await new Promise((resolve) => setTimeout(resolve, 0))
+        }
       }
 
-      setProgress(Math.round(((i + 1) / policies.length) * 100))
+      // PNG images are already compressed, so STORE avoids wasteful CPU re-compression
+      const content = await zip.generateAsync({ type: "blob", compression: "STORE" })
+      const filename = transparent ? "qr-codes-transparent.zip" : "qr-codes-white.zip"
+      saveAs(content, filename)
+      setCompleted(true)
+    } finally {
+      setExporting(false)
     }
-
-    const content = await zip.generateAsync({ type: "blob" })
-    const filename = transparent ? "qr-codes-transparent.zip" : "qr-codes-white.zip"
-    saveAs(content, filename)
-
-    setExporting(false)
-    setCompleted(true)
   }
 
   return (
@@ -94,7 +92,7 @@ export default function ExportQRCodesPage() {
           </Link>
         </Button>
 
-        <Card className="border-border dark:border-slate-800/50 bg-card dark:bg-slate-900/50 backdrop-blur-sm">
+        <Card className="border-border dark:border-slate-800/50 bg-card dark:bg-slate-900/50">
           <CardHeader>
             <div className="flex items-center gap-3">
               <div className="h-12 w-12 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center shadow-lg shadow-emerald-500/20">

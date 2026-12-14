@@ -40,7 +40,6 @@ export function AppSidebar() {
         <div className="flex items-center gap-3">
           <div className="relative flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 via-blue-600 to-indigo-600 shadow-lg shadow-blue-500/30">
             <Zap className="h-5 w-5 text-white" />
-            <div className="absolute inset-0 rounded-xl bg-blue-400/20 animate-pulse" />
           </div>
           <div className="flex flex-col group-data-[collapsible=icon]:hidden">
             <span className="text-base font-bold tracking-tight text-foreground dark:text-white">
@@ -85,7 +84,7 @@ export function AppSidebar() {
                           {item.title}
                         </span>
                         {isActive && (
-                          <div className="ml-auto h-1.5 w-1.5 rounded-full bg-blue-500 dark:bg-blue-400 animate-pulse" />
+                          <div className="ml-auto h-1.5 w-1.5 rounded-full bg-blue-500 dark:bg-blue-400" />
                         )}
                       </Link>
                     </SidebarMenuButton>

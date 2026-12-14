@@ -10,7 +10,7 @@ export function DashboardLayout({ children, title }: { children: React.ReactNode
     <SidebarProvider>
       <AppSidebar />
       <SidebarInset className="bg-background dark:bg-slate-950">
-        <header className="sticky top-0 z-10 flex h-16 items-center justify-between gap-4 border-b border-border dark:border-slate-800/50 bg-background/80 dark:bg-slate-950/80 backdrop-blur-xl px-6">
+        <header className="sticky top-0 z-10 flex h-16 items-center justify-between gap-4 border-b border-border dark:border-slate-800/50 bg-background/95 dark:bg-slate-950/95 px-6">
           <div className="flex items-center gap-4">
             <SidebarTrigger className="h-9 w-9 rounded-lg bg-muted dark:bg-slate-800/50 text-muted-foreground dark:text-slate-400 hover:bg-accent dark:hover:bg-slate-800 hover:text-foreground dark:hover:text-white transition-all">
               <Menu className="h-4 w-4" />

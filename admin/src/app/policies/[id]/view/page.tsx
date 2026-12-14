@@ -71,11 +71,20 @@ export default function ViewPolicyPage() {
   const id = Number(params.id)
 
   useEffect(() => {
-    getMe().catch(() => router.push("/login"))
-    getPolicy(id).then((data) => {
-      setPolicy(data)
-      setLoading(false)
-    })
+    let active = true
+    Promise.all([getMe(), getPolicy(id)])
+      .then(([, data]) => {
+        if (!active) return
+        setPolicy(data)
+        setLoading(false)
+      })
+      .catch(() => {
+        if (active) router.push("/login")
+      })
+
+    return () => {
+      active = false
+    }
   }, [id, router])
 
   return (
@@ -96,7 +105,7 @@ export default function ViewPolicyPage() {
 
         <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
           {/* Policy Details */}
-          <Card className="border-border dark:border-slate-800/50 bg-card dark:bg-slate-900/50 backdrop-blur-sm overflow-hidden h-fit">
+          <Card className="border-border dark:border-slate-800/50 bg-card dark:bg-slate-900/50 overflow-hidden h-fit">
             <div className="p-6 bg-gradient-to-r from-blue-500/10 to-indigo-500/10 dark:from-blue-500/5 dark:to-indigo-500/5 border-b border-border dark:border-slate-800/50">
               {loading ? (
                 <div className="space-y-2">

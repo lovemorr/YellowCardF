@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { DashboardLayout } from "@/components/dashboard-layout"
@@ -10,18 +10,11 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
-import { getPolicies, deletePolicy, getMe } from "@/lib/api"
-import { Pencil, Trash2, Plus, Search, FileStack, Eye, QrCode, Download } from "lucide-react"
-import QRCode from "qrcode"
+import { getPoliciesPaginated, deletePolicy, getMe, type PolicyListItem } from "@/lib/api"
+import { downloadQrPng } from "@/lib/qr"
+import { Pencil, Trash2, Plus, Search, FileStack, Eye, QrCode, ChevronLeft, ChevronRight } from "lucide-react"
 
-interface Policy {
-  id: number
-  yellow_card_number: string
-  customer_name: string
-  vehicle_reg_number: string
-  valid_from: string
-  valid_upto: string
-}
+const PAGE_SIZE = 25
 
 function TableSkeleton() {
   return (
@@ -41,62 +34,68 @@ function TableSkeleton() {
 }
 
 export default function PoliciesPage() {
-  const [policies, setPolicies] = useState<Policy[]>([])
-  const [filtered, setFiltered] = useState<Policy[]>([])
+  const [policies, setPolicies] = useState<PolicyListItem[]>([])
   const [search, setSearch] = useState("")
+  const [debouncedSearch, setDebouncedSearch] = useState("")
+  const [page, setPage] = useState(1)
+  const [total, setTotal] = useState(0)
+  const [totalPages, setTotalPages] = useState(1)
   const [loading, setLoading] = useState(true)
   const [downloadingQR, setDownloadingQR] = useState<number | null>(null)
   const router = useRouter()
 
   useEffect(() => {
     getMe().catch(() => router.push("/login"))
-    loadPolicies()
   }, [router])
 
   useEffect(() => {
-    if (search) {
-      setFiltered(policies.filter(p => 
-        p.yellow_card_number?.toLowerCase().includes(search.toLowerCase()) ||
-        p.customer_name?.toLowerCase().includes(search.toLowerCase()) ||
-        p.vehicle_reg_number?.toLowerCase().includes(search.toLowerCase())
-      ))
-    } else {
-      setFiltered(policies)
-    }
-  }, [search, policies])
+    const timer = setTimeout(() => {
+      setPage(1)
+      setDebouncedSearch(search)
+    }, 250)
+    return () => clearTimeout(timer)
+  }, [search])
 
-  const loadPolicies = async () => {
-    const data = await getPolicies()
-    setPolicies(data)
-    setFiltered(data)
-    setLoading(false)
-  }
+  const loadPolicies = useCallback(async (targetPage: number, query: string, signal?: AbortSignal) => {
+    setLoading(true)
+    try {
+      const data = await getPoliciesPaginated(
+        { page: targetPage, limit: PAGE_SIZE, search: query },
+        signal
+      )
+      setPolicies(data.items)
+      setTotal(data.total)
+      setTotalPages(data.totalPages)
+    } catch (err) {
+      if ((err as Error).name !== "AbortError") {
+        console.error(err)
+      }
+    } finally {
+      if (!signal?.aborted) {
+        setLoading(false)
+      }
+    }
+  }, [])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    loadPolicies(page, debouncedSearch, controller.signal)
+    return () => controller.abort()
+  }, [page, debouncedSearch, loadPolicies])
 
   const handleDelete = async (id: number) => {
     if (!confirm("Are you sure you want to delete this policy?")) return
     await deletePolicy(id)
-    loadPolicies()
+    loadPolicies(page, debouncedSearch)
   }
 
-  const downloadQR = async (yellowCardNumber: string, id: number) => {
+  const handleDownloadQR = async (yellowCardNumber: string, id: number) => {
     setDownloadingQR(id)
-    const baseUrl = "https://yc.comesa.cc/YellowCard-policy-verify.html"
-    const fullUrl = `${baseUrl}?yellow_card_number=${yellowCardNumber}`
-    
-    // Generate QR with transparent background at 1000x1000
-    const qrCanvas = document.createElement("canvas")
-    await QRCode.toCanvas(qrCanvas, fullUrl, { 
-      width: 1000, 
-      margin: 2,
-      color: { dark: "#000000", light: "#00000000" }
-    })
-
-    const link = document.createElement("a")
-    link.download = `${yellowCardNumber}.png`
-    link.href = qrCanvas.toDataURL("image/png")
-    link.click()
-    
-    setDownloadingQR(null)
+    try {
+      await downloadQrPng(yellowCardNumber, { transparent: true, suffix: "" })
+    } finally {
+      setDownloadingQR(null)
+    }
   }
 
   return (
@@ -121,14 +120,45 @@ export default function PoliciesPage() {
         </div>
 
         {/* Table */}
-        <Card className="border-border dark:border-slate-800/50 bg-card dark:bg-slate-900/50 backdrop-blur-sm overflow-hidden">
+        <Card className="border-border dark:border-slate-800/50 bg-card dark:bg-slate-900/50 overflow-hidden">
           <CardHeader className="border-b border-border dark:border-slate-800/50 bg-muted/30 dark:bg-slate-800/30">
-            <div className="flex items-center gap-3">
-              <div className="h-9 w-9 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-blue-500/20">
-                <FileStack className="h-4 w-4 text-white" />
+            <div className="flex items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <div className="h-9 w-9 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-blue-500/20">
+                  <FileStack className="h-4 w-4 text-white" />
+                </div>
+                <CardTitle className="text-base font-semibold text-foreground">All Policies</CardTitle>
+                <Badge variant="secondary" className="ml-2 bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20">
+                  {total}
+                </Badge>
               </div>
-              <CardTitle className="text-base font-semibold text-foreground">All Policies</CardTitle>
-              <Badge variant="secondary" className="ml-2 bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20">{filtered.length}</Badge>
+              {totalPages > 1 && (
+                <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <span>Page {page} of {totalPages}</span>
+                  <div className="flex items-center gap-1">
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      className="h-8 w-8 rounded-lg"
+                      disabled={page <= 1 || loading}
+                      onClick={() => setPage((p) => Math.max(1, p - 1))}
+                      aria-label="Previous page"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      className="h-8 w-8 rounded-lg"
+                      disabled={page >= totalPages || loading}
+                      onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                      aria-label="Next page"
+                    >
+                      <ChevronRight className="h-4 w-4" />
+                    </Button>
+                  </div>
+                </div>
+              )}
             </div>
           </CardHeader>
           <CardContent className="p-0">
@@ -147,20 +177,20 @@ export default function PoliciesPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filtered.length === 0 ? (
+                  {policies.length === 0 ? (
                     <TableRow>
                       <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
                         No policies found
                       </TableCell>
                     </TableRow>
                   ) : (
-                    filtered.map((policy) => (
+                    policies.map((policy) => (
                       <TableRow key={policy.id} className="border-border dark:border-slate-800/50 hover:bg-muted/50 dark:hover:bg-slate-800/50">
                         <TableCell>
-                          <Badge 
+                          <Badge
                             variant="outline"
-                            className={policy.yellow_card_number?.startsWith('ZM') 
-                              ? 'border-blue-500/30 bg-blue-500/10 text-blue-600 dark:text-blue-400' 
+                            className={policy.yellow_card_number?.startsWith('ZM')
+                              ? 'border-blue-500/30 bg-blue-500/10 text-blue-600 dark:text-blue-400'
                               : policy.yellow_card_number?.startsWith('ZW')
                               ? 'border-indigo-500/30 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400'
                               : 'border-violet-500/30 bg-violet-500/10 text-violet-600 dark:text-violet-400'
@@ -175,15 +205,15 @@ export default function PoliciesPage() {
                         <TableCell className="text-muted-foreground">{policy.valid_upto || "-"}</TableCell>
                         <TableCell>
                           <div className="flex items-center gap-1">
-                            <Link 
+                            <Link
                               href={`/policies/${policy.id}/view`}
                               className="inline-flex items-center justify-center h-8 w-8 rounded-lg hover:bg-blue-500/10 text-muted-foreground hover:text-blue-500 transition-colors"
                               title="View"
                             >
                               <Eye className="h-4 w-4" />
                             </Link>
-                            <button 
-                              onClick={() => downloadQR(policy.yellow_card_number, policy.id)}
+                            <button
+                              onClick={() => handleDownloadQR(policy.yellow_card_number, policy.id)}
                               disabled={downloadingQR === policy.id}
                               className="inline-flex items-center justify-center h-8 w-8 rounded-lg hover:bg-emerald-500/10 text-muted-foreground hover:text-emerald-500 transition-colors disabled:opacity-50"
                               title="Download QR"
@@ -194,14 +224,14 @@ export default function PoliciesPage() {
                                 <QrCode className="h-4 w-4" />
                               )}
                             </button>
-                            <Link 
+                            <Link
                               href={`/policies/${policy.id}`}
                               className="inline-flex items-center justify-center h-8 w-8 rounded-lg hover:bg-amber-500/10 text-muted-foreground hover:text-amber-500 transition-colors"
                               title="Edit"
                             >
                               <Pencil className="h-4 w-4" />
                             </Link>
-                            <button 
+                            <button
                               onClick={() => handleDelete(policy.id)}
                               className="inline-flex items-center justify-center h-8 w-8 rounded-lg hover:bg-red-500/10 text-muted-foreground hover:text-red-500 transition-colors"
                               title="Delete"

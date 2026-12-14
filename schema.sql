@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS admin_users (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
--- Index for faster lookups
+-- Index for faster lookups (including prefix LIKE 'XX%' queries)
 CREATE INDEX IF NOT EXISTS idx_yellow_card_number ON yellow_card_policies(yellow_card_number);
+CREATE INDEX IF NOT EXISTS idx_yellow_card_number_pattern ON yellow_card_policies(yellow_card_number varchar_pattern_ops);
 CREATE INDEX IF NOT EXISTS idx_admin_username ON admin_users(username);

@@ -1,10 +1,10 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import QRCode from "qrcode"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
-import { Download, QrCode, ImageIcon, Layers } from "lucide-react"
+import { downloadQrPng } from "@/lib/qr"
+import { QrCode, ImageIcon, Layers } from "lucide-react"
 
 interface QRCodeGeneratorProps {
   yellowCardNumber: string
@@ -14,67 +14,44 @@ interface QRCodeGeneratorProps {
 export function QRCodeGenerator({ yellowCardNumber, verifyUrl }: QRCodeGeneratorProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [downloading, setDownloading] = useState<string | null>(null)
-  
+
   const baseUrl = verifyUrl || "https://yc.comesa.cc/YellowCard-policy-verify.html"
   const fullUrl = `${baseUrl}?yellow_card_number=${yellowCardNumber}`
 
   useEffect(() => {
+    let active = true
     if (canvasRef.current && yellowCardNumber) {
-      QRCode.toCanvas(canvasRef.current, fullUrl, {
-        width: 180,
-        margin: 2,
-        color: {
-          dark: "#000000",
-          light: "#ffffff",
-        },
+      import("qrcode").then(({ default: QRCode }) => {
+        if (!active || !canvasRef.current) return
+        QRCode.toCanvas(canvasRef.current, fullUrl, {
+          width: 180,
+          margin: 2,
+          color: {
+            dark: "#000000",
+            light: "#ffffff",
+          },
+        })
       })
+    }
+    return () => {
+      active = false
     }
   }, [yellowCardNumber, fullUrl])
 
   const downloadQR = async (transparent: boolean) => {
     const type = transparent ? "transparent" : "white"
     setDownloading(type)
-    
-    await new Promise(resolve => setTimeout(resolve, 300)) // Brief delay for UX
-    
-    const size = 1000
-    const canvas = document.createElement("canvas")
-    canvas.width = size
-    canvas.height = size
-    const ctx = canvas.getContext("2d")
-    
-    if (!ctx) return
-
-    if (!transparent) {
-      ctx.fillStyle = "#ffffff"
-      ctx.fillRect(0, 0, size, size)
+    try {
+      await downloadQrPng(yellowCardNumber, { transparent, verifyUrl: baseUrl })
+    } finally {
+      setDownloading(null)
     }
-
-    const qrCanvas = document.createElement("canvas")
-    await QRCode.toCanvas(qrCanvas, fullUrl, {
-      width: size,
-      margin: 2,
-      color: {
-        dark: "#000000",
-        light: transparent ? "#00000000" : "#ffffff",
-      },
-    })
-
-    ctx.drawImage(qrCanvas, 0, 0)
-
-    const link = document.createElement("a")
-    const suffix = transparent ? "-transparent" : ""
-    link.download = `${yellowCardNumber}${suffix}.png`
-    link.href = canvas.toDataURL("image/png")
-    link.click()
-    
-    setDownloading(null)
   }
 
   if (!yellowCardNumber) return null
 
   return (
-    <Card className="border-border dark:border-slate-800/50 bg-card dark:bg-slate-900/50 backdrop-blur-sm overflow-hidden">
+    <Card className="border-border dark:border-slate-800/50 bg-card dark:bg-slate-900/50 overflow-hidden">
       {/* Header */}
       <div className="px-4 py-3 border-b border-border dark:border-slate-800/50 bg-muted/30 dark:bg-slate-800/30">
         <div className="flex items-center gap-2">
@@ -82,7 +59,7 @@ export function QRCodeGenerator({ yellowCardNumber, verifyUrl }: QRCodeGenerator
           <span className="text-sm font-medium text-foreground">QR Code</span>
         </div>
       </div>
-      
+
       <CardContent className="p-4 space-y-4">
         {/* QR Code Preview */}
         <div className="flex justify-center">
@@ -107,7 +84,7 @@ export function QRCodeGenerator({ yellowCardNumber, verifyUrl }: QRCodeGenerator
               variant="outline"
               size="sm"
               disabled={downloading !== null}
-              className="h-9 rounded-lg border-border dark:border-slate-700 hover:bg-muted dark:hover:bg-slate-800 transition-all"
+              className="h-9 rounded-lg border-border dark:border-slate-700 hover:bg-muted dark:hover:bg-slate-800 transition-colors"
             >
               {downloading === "white" ? (
                 <div className="h-3.5 w-3.5 mr-1.5 border-2 border-current border-t-transparent rounded-full animate-spin" />
@@ -121,7 +98,7 @@ export function QRCodeGenerator({ yellowCardNumber, verifyUrl }: QRCodeGenerator
               variant="outline"
               size="sm"
               disabled={downloading !== null}
-              className="h-9 rounded-lg border-border dark:border-slate-700 hover:bg-muted dark:hover:bg-slate-800 transition-all"
+              className="h-9 rounded-lg border-border dark:border-slate-700 hover:bg-muted dark:hover:bg-slate-800 transition-colors"
             >
               {downloading === "transparent" ? (
                 <div className="h-3.5 w-3.5 mr-1.5 border-2 border-current border-t-transparent rounded-full animate-spin" />

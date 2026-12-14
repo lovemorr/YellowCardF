@@ -10,10 +10,11 @@ export default async function handler(req, res) {
 
   try {
     if (req.method === 'GET') {
-      const result = await sql`SELECT * FROM yellow_card_policies WHERE id = ${id}`;
+      const result = await sql`SELECT * FROM yellow_card_policies WHERE id = ${id} LIMIT 1`;
       if (result.length === 0) {
         return res.status(404).json({ error: 'Policy not found' });
       }
+      res.setHeader('Cache-Control', 'private, no-store');
       return res.status(200).json(result[0]);
     }
 

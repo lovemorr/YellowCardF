@@ -54,7 +54,7 @@ export default function UsersPage() {
   return (
     <DashboardLayout title="Users">
       <div className="max-w-lg">
-        <Card className="border-border dark:border-slate-800/50 bg-card dark:bg-slate-900/50 backdrop-blur-sm">
+        <Card className="border-border dark:border-slate-800/50 bg-card dark:bg-slate-900/50">
           <CardHeader>
             <div className="flex items-center gap-3">
               <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-violet-500 to-purple-600 flex items-center justify-center shadow-lg shadow-violet-500/20">

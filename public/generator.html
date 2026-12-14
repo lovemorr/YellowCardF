@@ -75,47 +75,50 @@
         const generateZwBtn = document.getElementById('generateZwBtn');
         const statusText = document.getElementById('status');
 
-        async function checkNumberExists(ycNumber) {
-            try {
-                const res = await fetch(`${API_CONFIG.endpoints.check}?yellow_card_number=${ycNumber}`);
-                const data = await res.json();
-                return data.exists;
-            } catch (error) {
-                console.error('API Error:', error);
-                return true; // Assume exists on error to be safe
+        async function findAvailableCandidate(prefix, batchSize = 10) {
+            const candidates = Array.from({ length: batchSize }, () => {
+                const randomNumber = Math.floor(Math.random() * 90000000) + 10000000;
+                return prefix + randomNumber;
+            });
+
+            const res = await fetch(`${API_CONFIG.endpoints.check}?yellow_card_numbers=${encodeURIComponent(candidates.join(','))}`);
+            if (!res.ok) {
+                throw new Error(`HTTP ${res.status}`);
             }
+            const data = await res.json();
+            const existingSet = new Set(data.existing || []);
+            return candidates.find(num => !existingSet.has(num)) || null;
         }
 
         async function generateUniqueNumber(prefix) {
             generateZmBtn.disabled = true;
             generateZwBtn.disabled = true;
+            statusText.style.color = '#6c757d';
             statusText.textContent = `Searching for a unique ${prefix} number...`;
             outputBox.value = 'Generating...';
 
-            let candidateNumber;
-            let isUnique = false;
+            let candidateNumber = null;
             let attempts = 0;
-            const MAX_ATTEMPTS = 100;
+            const MAX_BATCHES = 10;
 
-            while (!isUnique && attempts < MAX_ATTEMPTS) {
-                const randomNumber = Math.floor(Math.random() * 90000000) + 10000000;
-                candidateNumber = prefix + randomNumber;
-                
-                const exists = await checkNumberExists(candidateNumber);
-                isUnique = !exists;
-                attempts++;
-                
-                if (!isUnique) {
-                    statusText.textContent = `Attempt ${attempts}: ${candidateNumber} exists, trying again...`;
+            try {
+                while (!candidateNumber && attempts < MAX_BATCHES) {
+                    attempts++;
+                    candidateNumber = await findAvailableCandidate(prefix, 10);
                 }
-            }
 
-            if (isUnique) {
-                outputBox.value = candidateNumber;
-                statusText.textContent = `Found unique number in ${attempts} attempt(s).`;
-            } else {
+                if (candidateNumber) {
+                    outputBox.value = candidateNumber;
+                    statusText.textContent = `Found unique number in ${attempts} batch request(s).`;
+                } else {
+                    outputBox.value = 'Generation Failed';
+                    statusText.textContent = `Could not find a unique number after ${MAX_BATCHES} batches.`;
+                    statusText.style.color = 'red';
+                }
+            } catch (error) {
+                console.error('API Error:', error);
                 outputBox.value = 'Generation Failed';
-                statusText.textContent = `Could not find a unique number after ${MAX_ATTEMPTS} attempts.`;
+                statusText.textContent = 'Error checking number availability. Please try again.';
                 statusText.style.color = 'red';
             }
 

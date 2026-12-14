@@ -55,11 +55,20 @@ export default function EditPolicyPage() {
   const id = Number(params.id)
 
   useEffect(() => {
-    getMe().catch(() => router.push("/login"))
-    getPolicy(id).then((data) => {
-      setForm(data)
-      setLoading(false)
-    })
+    let active = true
+    Promise.all([getMe(), getPolicy(id)])
+      .then(([, data]) => {
+        if (!active) return
+        setForm(data)
+        setLoading(false)
+      })
+      .catch(() => {
+        if (active) router.push("/login")
+      })
+
+    return () => {
+      active = false
+    }
   }, [id, router])
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -87,7 +96,7 @@ export default function EditPolicyPage() {
 
         <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
           {/* Form */}
-          <Card className="border-border dark:border-slate-800/50 bg-card dark:bg-slate-900/50 backdrop-blur-sm">
+          <Card className="border-border dark:border-slate-800/50 bg-card dark:bg-slate-900/50">
             <CardHeader className="border-b border-border dark:border-slate-800/50">
               <div className="flex items-center gap-3">
                 <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center shadow-lg shadow-indigo-500/20">

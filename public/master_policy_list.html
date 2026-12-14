@@ -11,31 +11,67 @@
 
     <title>e-YC | Master Policy List</title>
 
-    <link href="css/app.bundle.css" rel="stylesheet">
+    <link href="css/verify.css" rel="stylesheet">
     <style>
-        .table th, .table td { word-break: break-word; }
+        .table th, .table td { word-break: break-word; font-size: 13px; }
+        .toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            margin: 12px 0;
+        }
+        .toolbar input {
+            padding: 7px 12px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            min-width: 240px;
+            font-size: 14px;
+        }
+        .pager {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .pager button {
+            padding: 6px 12px;
+            border: 1px solid #ccc;
+            background: #fff;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        .pager button:disabled { opacity: 0.5; cursor: not-allowed; }
     </style>
 </head>
 
 <body>
     <div style="border-bottom: #e2e2e2 1px solid;">
-        <nav class="navbar navbar-static-top" role="navigation"
-            style="margin-bottom: 0; padding-left: 50px; padding-right: 50px;">
-            <div class="navbar-header" style="padding-bottom:15px; padding-top:10px; margin: auto; width: 420px; float: none;">
-                <a class="navbar-brand" href="/"><span style="color : #48bbb4">e-</span><span
-                        style="color : #ff6444">YC</span> Master Policy List</a>
+        <nav class="navbar navbar-static-top" role="navigation">
+            <div style="padding-bottom:15px; padding-top:10px; margin: auto; max-width: 420px; text-align: center;">
+                <a class="navbar-brand" href="/"><span style="color: #48bbb4">e-</span><span
+                        style="color: #ff6444">YC</span> Master Policy List</a>
             </div>
         </nav>
     </div>
 
-    <div class="row ng-scope">
-        <div style="width: 95%; margin: 0 auto; float: none;">
-            <div class="password-reset-div">
-                <h5 class="custom-page-header text-center">All Policies</h5>
+    <div class="row">
+        <div style="width: 95%; margin: 0 auto;">
+            <h5 class="custom-page-header text-center">All Policies</h5>
 
+            <div class="toolbar">
+                <input id="searchInput" type="search" placeholder="Search card #, customer, or reg #...">
+                <div class="pager">
+                    <button id="prevBtn" type="button" disabled>Previous</button>
+                    <span id="pageInfo">Page 1</span>
+                    <button id="nextBtn" type="button" disabled>Next</button>
+                </div>
+            </div>
+
+            <div class="table-wrap">
                 <table class="table table-bordered table-striped" id="masterPolicyTable">
                     <thead>
-                        <tr class="bg-success custom-small-header text-center">
+                        <tr class="bg-success text-center">
                             <th>Yellow Card Number</th>
                             <th>Verification Timestamp</th>
                             <th>PIC Name</th>
@@ -60,9 +96,9 @@
                         <tr><td colspan="18">Loading policies...</td></tr>
                     </tbody>
                 </table>
-
             </div>
-            <div class="text-center" style="margin-top: 30px;">
+
+            <div class="text-center" style="margin-top: 30px; padding-bottom: 24px;">
                 © 2023 <a href="http://ycmis.comesa.int">COMESA Yellow Card</a> All rights reserved.
             </div>
         </div>
@@ -71,6 +107,18 @@
     <script src="js/config.js"></script>
     <script>
         const policyVerificationURL = "YellowCard-policy-verify.html?yellow_card_number=";
+        const PAGE_SIZE = 50;
+        let currentPage = 1;
+        let totalPages = 1;
+        let currentSearch = '';
+        let searchTimer = null;
+        let activeController = null;
+
+        const searchInput = document.getElementById('searchInput');
+        const prevBtn = document.getElementById('prevBtn');
+        const nextBtn = document.getElementById('nextBtn');
+        const pageInfo = document.getElementById('pageInfo');
+        const tableBody = document.querySelector('#masterPolicyTable tbody');
 
         function formatDate(date) {
             if (!date) return '';
@@ -84,58 +132,99 @@
         }
 
         function populateMasterPolicyTable(policies) {
-            const tableBody = document.querySelector('#masterPolicyTable tbody');
-            tableBody.innerHTML = '';
-
             if (!policies || policies.length === 0) {
                 tableBody.innerHTML = "<tr><td colspan='18'>No policies to display.</td></tr>";
                 return;
             }
 
+            const nowStr = formatDate(new Date());
+            const fragment = document.createDocumentFragment();
+            const keys = [
+                'pic_name', 'policy_number', 'issued_on', 'issued_timestamp',
+                'valid_from', 'valid_upto', 'customer_name', 'vehicle_make',
+                'vehicle_reg_number', 'countries_covered', 'vehicle_engine_number',
+                'vehicle_chassis_number', 'vehicle_color', 'no_of_seats',
+                'issuing_nb_contact', 'secretariat_contact'
+            ];
+
             policies.forEach(policy => {
-                let newRow = tableBody.insertRow();
+                const newRow = document.createElement('tr');
 
-                let yellowCardCell = newRow.insertCell();
-                let yellowCardLink = document.createElement('a');
-                yellowCardLink.href = policyVerificationURL + policy.yellow_card_number;
-                yellowCardLink.textContent = policy.yellow_card_number;
+                const yellowCardCell = document.createElement('td');
+                const yellowCardLink = document.createElement('a');
+                yellowCardLink.href = policyVerificationURL + encodeURIComponent(policy.yellow_card_number || '');
+                yellowCardLink.textContent = policy.yellow_card_number || '';
                 yellowCardCell.appendChild(yellowCardLink);
+                newRow.appendChild(yellowCardCell);
 
-                let verificationTimestampCell = newRow.insertCell();
-                verificationTimestampCell.textContent = formatDate(new Date());
+                const tsCell = document.createElement('td');
+                tsCell.textContent = nowStr;
+                newRow.appendChild(tsCell);
 
-                newRow.insertCell().textContent = policy.pic_name ?? '';
-                newRow.insertCell().textContent = policy.policy_number ?? '';
-                newRow.insertCell().textContent = policy.issued_on ?? '';
-                newRow.insertCell().textContent = policy.issued_timestamp ?? '';
-                newRow.insertCell().textContent = policy.valid_from ?? '';
-                newRow.insertCell().textContent = policy.valid_upto ?? '';
-                newRow.insertCell().textContent = policy.customer_name ?? '';
-                newRow.insertCell().textContent = policy.vehicle_make ?? '';
-                newRow.insertCell().textContent = policy.vehicle_reg_number ?? '';
-                newRow.insertCell().textContent = policy.countries_covered ?? '';
-                newRow.insertCell().textContent = policy.vehicle_engine_number ?? '';
-                newRow.insertCell().textContent = policy.vehicle_chassis_number ?? '';
-                newRow.insertCell().textContent = policy.vehicle_color ?? '';
-                newRow.insertCell().textContent = policy.no_of_seats ?? '';
-                newRow.insertCell().textContent = policy.issuing_nb_contact ?? '';
-                newRow.insertCell().textContent = policy.secretariat_contact ?? '';
+                keys.forEach(key => {
+                    const cell = document.createElement('td');
+                    cell.textContent = policy[key] ?? '';
+                    newRow.appendChild(cell);
+                });
+
+                fragment.appendChild(newRow);
             });
+
+            tableBody.innerHTML = '';
+            tableBody.appendChild(fragment);
         }
 
-        async function initialize() {
+        async function loadPage(page) {
+            if (activeController) activeController.abort();
+            activeController = new AbortController();
+
+            const params = new URLSearchParams({
+                page: String(page),
+                limit: String(PAGE_SIZE),
+                full: 'true'
+            });
+            if (currentSearch.trim()) {
+                params.set('search', currentSearch.trim());
+            }
+
             try {
-                const res = await fetch(API_CONFIG.endpoints.policies);
-                const policies = await res.json();
-                populateMasterPolicyTable(policies);
+                const res = await fetch(`${API_CONFIG.endpoints.policies}?${params.toString()}`, {
+                    signal: activeController.signal
+                });
+                if (!res.ok) throw new Error('Failed to fetch policies');
+                const data = await res.json();
+                const items = Array.isArray(data) ? data : (data.items || []);
+                currentPage = data.page || 1;
+                totalPages = data.totalPages || 1;
+
+                pageInfo.textContent = `Page ${currentPage} of ${totalPages}${data.total !== undefined ? ` (${data.total} total)` : ''}`;
+                prevBtn.disabled = currentPage <= 1;
+                nextBtn.disabled = currentPage >= totalPages;
+
+                populateMasterPolicyTable(items);
             } catch (error) {
+                if (error.name === 'AbortError') return;
                 console.error('Failed to load policies:', error);
-                document.querySelector('#masterPolicyTable tbody').innerHTML = 
-                    "<tr><td colspan='18'>Failed to load policies. Please try again later.</td></tr>";
+                tableBody.innerHTML = "<tr><td colspan='18'>Failed to load policies. Please try again later.</td></tr>";
             }
         }
 
-        initialize();
+        searchInput.addEventListener('input', (e) => {
+            clearTimeout(searchTimer);
+            searchTimer = setTimeout(() => {
+                currentSearch = e.target.value;
+                loadPage(1);
+            }, 250);
+        });
+
+        prevBtn.addEventListener('click', () => {
+            if (currentPage > 1) loadPage(currentPage - 1);
+        });
+        nextBtn.addEventListener('click', () => {
+            if (currentPage < totalPages) loadPage(currentPage + 1);
+        });
+
+        loadPage(1);
     </script>
 </body>
 </html>
