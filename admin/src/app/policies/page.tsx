@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { DashboardLayout } from "@/components/dashboard-layout"
@@ -40,9 +40,13 @@ export default function PoliciesPage() {
   const [page, setPage] = useState(1)
   const [total, setTotal] = useState(0)
   const [totalPages, setTotalPages] = useState(1)
-  const [loading, setLoading] = useState(true)
+  const [refreshNonce, setRefreshNonce] = useState(0)
+  const [loadedKey, setLoadedKey] = useState("")
   const [downloadingQR, setDownloadingQR] = useState<number | null>(null)
   const router = useRouter()
+
+  const requestKey = `${page}:${debouncedSearch}:${refreshNonce}`
+  const loading = loadedKey !== requestKey
 
   useEffect(() => {
     getMe().catch(() => router.push("/login"))
@@ -56,37 +60,38 @@ export default function PoliciesPage() {
     return () => clearTimeout(timer)
   }, [search])
 
-  const loadPolicies = useCallback(async (targetPage: number, query: string, signal?: AbortSignal) => {
-    setLoading(true)
-    try {
-      const data = await getPoliciesPaginated(
-        { page: targetPage, limit: PAGE_SIZE, search: query },
-        signal
-      )
-      setPolicies(data.items)
-      setTotal(data.total)
-      setTotalPages(data.totalPages)
-    } catch (err) {
-      if ((err as Error).name !== "AbortError") {
-        console.error(err)
-      }
-    } finally {
-      if (!signal?.aborted) {
-        setLoading(false)
-      }
-    }
-  }, [])
-
   useEffect(() => {
     const controller = new AbortController()
-    loadPolicies(page, debouncedSearch, controller.signal)
-    return () => controller.abort()
-  }, [page, debouncedSearch, loadPolicies])
+    let active = true
+
+    getPoliciesPaginated(
+      { page, limit: PAGE_SIZE, search: debouncedSearch },
+      controller.signal
+    )
+      .then((data) => {
+        if (!active) return
+        setPolicies(data.items)
+        setTotal(data.total)
+        setTotalPages(data.totalPages)
+        setLoadedKey(requestKey)
+      })
+      .catch((err) => {
+        if ((err as Error).name !== "AbortError") {
+          console.error(err)
+          if (active) setLoadedKey(requestKey)
+        }
+      })
+
+    return () => {
+      active = false
+      controller.abort()
+    }
+  }, [page, debouncedSearch, requestKey])
 
   const handleDelete = async (id: number) => {
     if (!confirm("Are you sure you want to delete this policy?")) return
     await deletePolicy(id)
-    loadPolicies(page, debouncedSearch)
+    setRefreshNonce((n) => n + 1)
   }
 
   const handleDownloadQR = async (yellowCardNumber: string, id: number) => {
