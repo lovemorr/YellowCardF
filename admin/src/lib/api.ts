@@ -64,6 +64,9 @@ interface CacheEntry<T> {
 
 const AUTH_CACHE_TTL_MS = 60_000;
 const DATA_CACHE_TTL_MS = 30_000;
+const REQUEST_TIMEOUT_MS = 12_000;
+const AUTH_STORAGE_KEY = 'eyc_auth_cache';
+const DATA_STORAGE_PREFIX = 'eyc_data_';
 
 let authCache: CacheEntry<{ user: { id: number; username: string } }> | null = null;
 let authInFlight: Promise<{ user: { id: number; username: string } }> | null = null;
@@ -71,40 +74,135 @@ let authInFlight: Promise<{ user: { id: number; username: string } }> | null = n
 const dataCache = new Map<string, CacheEntry<unknown>>();
 const inFlightRequests = new Map<string, Promise<unknown>>();
 
+function readSessionCache<T>(storageKey: string): CacheEntry<T> | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.sessionStorage.getItem(storageKey);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as CacheEntry<T>;
+    if (!parsed || typeof parsed.expiresAt !== 'number' || Date.now() > parsed.expiresAt) {
+      window.sessionStorage.removeItem(storageKey);
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writeSessionCache<T>(storageKey: string, entry: CacheEntry<T>) {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.setItem(storageKey, JSON.stringify(entry));
+  } catch {
+    // Ignore quota or private mode storage restrictions
+  }
+}
+
+function clearSessionDataCaches() {
+  if (typeof window === 'undefined') return;
+  try {
+    const toRemove: string[] = [];
+    for (let i = 0; i < window.sessionStorage.length; i++) {
+      const k = window.sessionStorage.key(i);
+      if (k && k.startsWith(DATA_STORAGE_PREFIX)) toRemove.push(k);
+    }
+    toRemove.forEach((k) => window.sessionStorage.removeItem(k));
+  } catch {
+    // Ignore
+  }
+}
+
 export function invalidatePolicyCaches() {
   dataCache.clear();
   inFlightRequests.clear();
+  clearSessionDataCaches();
 }
 
 export function invalidateAuthCache() {
   authCache = null;
   authInFlight = null;
+  if (typeof window !== 'undefined') {
+    try {
+      window.sessionStorage.removeItem(AUTH_STORAGE_KEY);
+    } catch {
+      // Ignore
+    }
+  }
 }
 
 function getCached<T>(key: string): T | null {
   const entry = dataCache.get(key);
-  if (!entry) return null;
-  if (Date.now() > entry.expiresAt) {
+  if (entry) {
+    if (Date.now() <= entry.expiresAt) return entry.data as T;
     dataCache.delete(key);
-    return null;
   }
-  return entry.data as T;
+  const stored = readSessionCache<T>(`${DATA_STORAGE_PREFIX}${key}`);
+  if (stored) {
+    dataCache.set(key, stored);
+    return stored.data;
+  }
+  return null;
 }
 
 function setCached<T>(key: string, data: T, ttlMs = DATA_CACHE_TTL_MS) {
-  dataCache.set(key, { data, expiresAt: Date.now() + ttlMs });
+  const entry = { data, expiresAt: Date.now() + ttlMs };
+  dataCache.set(key, entry);
+  writeSessionCache(`${DATA_STORAGE_PREFIX}${key}`, entry);
+}
+
+async function fetchWithTimeout(url: string, options?: RequestInit, timeoutMs = REQUEST_TIMEOUT_MS) {
+  const controller = new AbortController();
+  const externalSignal = options?.signal;
+
+  if (externalSignal?.aborted) {
+    throw new DOMException('Aborted', 'AbortError');
+  }
+
+  const onExternalAbort = () => controller.abort();
+  externalSignal?.addEventListener('abort', onExternalAbort, { once: true });
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    return await fetch(url, {
+      ...options,
+      signal: controller.signal,
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        ...options?.headers,
+      },
+    });
+  } finally {
+    clearTimeout(timer);
+    externalSignal?.removeEventListener('abort', onExternalAbort);
+  }
 }
 
 export async function fetchApi(endpoint: string, options?: RequestInit) {
-  const res = await fetch(`${API_BASE}${endpoint}`, {
-    ...options,
-    credentials: 'include',
-    headers: {
-      'Content-Type': 'application/json',
-      ...options?.headers,
-    },
-  });
-  return res;
+  const method = (options?.method || 'GET').toUpperCase();
+  const url = `${API_BASE}${endpoint}`;
+  const maxAttempts = method === 'GET' ? 2 : 1;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      const res = await fetchWithTimeout(url, options);
+      if (res.status === 401) {
+        invalidateAuthCache();
+      }
+      if (attempt < maxAttempts && res.status >= 502 && res.status <= 504) {
+        await new Promise((r) => setTimeout(r, 300));
+        continue;
+      }
+      return res;
+    } catch (err) {
+      if (options?.signal?.aborted) throw err;
+      if (attempt >= maxAttempts) throw err;
+      await new Promise((r) => setTimeout(r, 300));
+    }
+  }
+
+  throw new Error('Request failed');
 }
 
 async function fetchJsonCached<T>(key: string, endpoint: string, ttlMs = DATA_CACHE_TTL_MS): Promise<T> {
@@ -140,7 +238,9 @@ export async function login(username: string, password: string) {
   });
   const data = await res.json();
   if (res.ok && data.success && data.user) {
-    authCache = { data: { user: data.user }, expiresAt: Date.now() + AUTH_CACHE_TTL_MS };
+    const entry = { data: { user: data.user }, expiresAt: Date.now() + AUTH_CACHE_TTL_MS };
+    authCache = entry;
+    writeSessionCache(AUTH_STORAGE_KEY, entry);
   }
   return data;
 }
@@ -156,13 +256,20 @@ export async function getMe() {
   if (authCache && Date.now() < authCache.expiresAt) {
     return authCache.data;
   }
+  const stored = readSessionCache<{ user: { id: number; username: string } }>(AUTH_STORAGE_KEY);
+  if (stored) {
+    authCache = stored;
+    return stored.data;
+  }
   if (authInFlight) return authInFlight;
 
   authInFlight = (async () => {
     const res = await fetchApi('/api/auth/me');
     if (!res.ok) throw new Error('Not authenticated');
     const data = await res.json();
-    authCache = { data, expiresAt: Date.now() + AUTH_CACHE_TTL_MS };
+    const entry = { data, expiresAt: Date.now() + AUTH_CACHE_TTL_MS };
+    authCache = entry;
+    writeSessionCache(AUTH_STORAGE_KEY, entry);
     return data;
   })();
 

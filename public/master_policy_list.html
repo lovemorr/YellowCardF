@@ -8,8 +8,6 @@
     <meta name="description" content="">
     <meta name="author" content="">
     <link rel="shortcut icon" type="image/x-icon" href="favicon.ico">
-    <link rel="preconnect" href="https://lucaselmo.vercel.app" crossorigin>
-    <link rel="dns-prefetch" href="https://lucaselmo.vercel.app">
 
     <title>e-YC | Master Policy List</title>
 
@@ -190,7 +188,7 @@
             }
 
             try {
-                const res = await fetch(`${API_CONFIG.endpoints.policies}?${params.toString()}`, {
+                const res = await fetchWithRetry(`${API_CONFIG.endpoints.policies}?${params.toString()}`, {
                     signal: activeController.signal
                 });
                 if (!res.ok) throw new Error('Failed to fetch policies');

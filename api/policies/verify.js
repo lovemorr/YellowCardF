@@ -18,7 +18,7 @@ export default async function handler(req, res) {
 
   try {
     const { status, body } = await verifyYellowCardPolicy(getSql, yellow_card_number);
-    res.setHeader('Cache-Control', 'public, max-age=10, stale-while-revalidate=30');
+    res.setHeader('Cache-Control', 'public, max-age=15, s-maxage=60, stale-while-revalidate=300');
     return res.status(status).json(body);
   } catch (error) {
     console.error('API Error:', error);

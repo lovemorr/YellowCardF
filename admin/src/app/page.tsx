@@ -241,6 +241,7 @@ export default function DashboardPage() {
                   <Link
                     key={policy.id}
                     href={`/policies/${policy.id}/view`}
+                    prefetch={false}
                     className="flex items-center justify-between p-3 rounded-xl bg-muted/50 dark:bg-slate-800/30 hover:bg-muted dark:hover:bg-slate-800/50 transition-colors duration-200 group"
                   >
                     <div className="flex items-center gap-4">

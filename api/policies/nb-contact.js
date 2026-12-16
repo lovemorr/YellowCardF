@@ -18,7 +18,7 @@ export default async function handler(req, res) {
     }
 
     const issuing_nb_contact = await getLatestNbContact(getSql(), prefix);
-    res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
+    res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=600, stale-while-revalidate=1200');
     return res.status(200).json({ issuing_nb_contact });
   } catch (error) {
     console.error('API Error:', error);

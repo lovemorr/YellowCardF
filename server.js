@@ -185,7 +185,7 @@ app.get('/api/policies/verify', async (req, res) => {
 
   try {
     const { status, body } = await verifyYellowCardPolicy(sql, yellow_card_number);
-    res.setHeader('Cache-Control', 'public, max-age=10, stale-while-revalidate=30');
+    res.setHeader('Cache-Control', 'public, max-age=15, s-maxage=60, stale-while-revalidate=300');
     res.status(status).json(body);
   } catch (err) {
     console.error(err);
@@ -217,7 +217,7 @@ app.get('/api/policies/nb-contact', async (req, res) => {
 
   try {
     const issuing_nb_contact = await getLatestNbContact(sql, prefix);
-    res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
+    res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=600, stale-while-revalidate=1200');
     res.json({ issuing_nb_contact });
   } catch (err) {
     console.error(err);

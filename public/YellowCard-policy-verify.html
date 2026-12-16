@@ -8,10 +8,60 @@
     <meta name="description" content="">
     <meta name="author" content="">
     <link rel="shortcut icon" type="image/x-icon" href="favicon.ico">
-    <link rel="preconnect" href="https://lucaselmo.vercel.app" crossorigin>
-    <link rel="dns-prefetch" href="https://lucaselmo.vercel.app">
 
     <title>e-YC | Yellow Card Verification</title>
+
+    <script>
+        (function () {
+            var ycn = new URLSearchParams(window.location.search).get('yellow_card_number');
+            if (!ycn) return;
+
+            var isStandalone = window.location.protocol === 'file:' || ['5500', '5501', '8080'].indexOf(window.location.port) !== -1;
+            var apiBase = isStandalone ? 'https://lucaselmo.vercel.app' : '';
+            var verifyUrl = apiBase + '/api/policies/verify?yellow_card_number=' + encodeURIComponent(ycn);
+            var cacheKey = 'eyc_verify_' + ycn;
+
+            try {
+                var raw = sessionStorage.getItem(cacheKey);
+                if (raw) {
+                    var cached = JSON.parse(raw);
+                    if (cached && cached.exp > Date.now() && cached.data) {
+                        window.__verifyEarly = Promise.resolve(cached.data);
+                        return;
+                    }
+                }
+            } catch (e) {}
+
+            async function fetchVerify(attempt) {
+                var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+                var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 9000) : null;
+                try {
+                    var res = await fetch(verifyUrl, ctrl ? { signal: ctrl.signal } : undefined);
+                    if (attempt < 2 && res.status >= 502 && res.status <= 504) {
+                        return fetchVerify(attempt + 1);
+                    }
+                    var data = await res.json();
+                    if (res.ok && data && data.found) {
+                        try {
+                            sessionStorage.setItem(cacheKey, JSON.stringify({ exp: Date.now() + 60000, data: data }));
+                        } catch (e) {}
+                    }
+                    return data;
+                } catch (err) {
+                    if (attempt < 2) {
+                        await new Promise(function (r) { setTimeout(r, 300); });
+                        return fetchVerify(attempt + 1);
+                    }
+                    throw err;
+                } finally {
+                    if (timer) clearTimeout(timer);
+                }
+            }
+
+            window.__verifyEarly = fetchVerify(1);
+            window.__verifyRefetch = function () { return fetchVerify(1); };
+        })();
+    </script>
 
     <style>
         *, *::before, *::after { box-sizing: border-box; }
@@ -71,6 +121,16 @@
             padding: 0.75rem 1.25rem;
             border: 1px solid #f5c6cb;
             border-radius: 0.25rem;
+        }
+        .retry-btn {
+            margin-left: 10px;
+            padding: 4px 10px;
+            border: 1px solid #721c24;
+            background: #fff;
+            color: #721c24;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 13px;
         }
         #tableHeading {
             display: block;
@@ -134,7 +194,6 @@
         </div>
     </div>
 
-    <script src="js/config.js"></script>
     <script>
         const tableHeading = document.getElementById('tableHeading');
         const tableBody = document.getElementById('policyTableBody');
@@ -143,7 +202,7 @@
             return new URLSearchParams(window.location.search).get(name);
         }
 
-        function displayError(message) {
+        function displayError(message, allowRetry) {
             tableHeading.textContent = 'Error Occurred';
             tableHeading.classList.remove('bg-success', 'bg-danger');
             tableBody.innerHTML = '';
@@ -152,6 +211,17 @@
             cell.colSpan = 2;
             cell.className = 'error-message';
             cell.textContent = message;
+            if (allowRetry) {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'retry-btn';
+                btn.textContent = 'Retry';
+                btn.onclick = function () {
+                    window.__verifyEarly = window.__verifyRefetch ? window.__verifyRefetch() : null;
+                    initializeAndLoad();
+                };
+                cell.appendChild(btn);
+            }
             row.appendChild(cell);
             tableBody.appendChild(row);
             tableBody.className = '';
@@ -203,7 +273,7 @@
             const yellowCardNumber = getQueryParameter('yellow_card_number');
 
             if (!yellowCardNumber) {
-                displayError("No Yellow Card number provided in the URL. Please add '?yellow_card_number=YOUR_NUMBER' to the web address.");
+                displayError("No Yellow Card number provided in the URL. Please add '?yellow_card_number=YOUR_NUMBER' to the web address.", false);
                 return;
             }
 
@@ -213,11 +283,10 @@
             tableBody.className = '';
 
             try {
-                const res = await fetch(`${API_CONFIG.endpoints.verify}?yellow_card_number=${encodeURIComponent(yellowCardNumber)}`);
-                const data = await res.json();
+                const data = await window.__verifyEarly;
 
                 if (!data.found) {
-                    displayError(`No policy data found for Yellow Card number: ${yellowCardNumber}`);
+                    displayError(`No policy data found for Yellow Card number: ${yellowCardNumber}`, false);
                     return;
                 }
 
@@ -235,7 +304,7 @@
                 }
             } catch (error) {
                 console.error('API Error:', error);
-                displayError('Failed to verify Yellow Card. Please try again later.');
+                displayError('Failed to verify Yellow Card. Check your connection and try again.', true);
             }
         }
 

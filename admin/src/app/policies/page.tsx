@@ -212,6 +212,7 @@ export default function PoliciesPage() {
                           <div className="flex items-center gap-1">
                             <Link
                               href={`/policies/${policy.id}/view`}
+                              prefetch={false}
                               className="inline-flex items-center justify-center h-8 w-8 rounded-lg hover:bg-blue-500/10 text-muted-foreground hover:text-blue-500 transition-colors"
                               title="View"
                             >
@@ -231,6 +232,7 @@ export default function PoliciesPage() {
                             </button>
                             <Link
                               href={`/policies/${policy.id}`}
+                              prefetch={false}
                               className="inline-flex items-center justify-center h-8 w-8 rounded-lg hover:bg-amber-500/10 text-muted-foreground hover:text-amber-500 transition-colors"
                               title="Edit"
                             >
