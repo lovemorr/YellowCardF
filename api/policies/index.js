@@ -1,6 +1,9 @@
 import { getSql } from '../../lib/db.js';
 import { handleCors } from '../../lib/cors.js';
+import { requireAuth } from '../../lib/auth.js';
 import {
+  createPolicyRecord,
+  deletePoliciesBatch,
   getPoliciesForQrExport,
   getPoliciesPaginated,
   getPoliciesSummary,
@@ -8,11 +11,11 @@ import {
 
 export default async function handler(req, res) {
   if (handleCors(req, res)) return;
-  
+
   try {
-    const sql = getSql();
     if (req.method === 'GET') {
-      const { summary, fields, page, limit, search, full } = req.query || {};
+      const sql = getSql();
+      const { summary, fields, page, limit, search, prefix, sort, full, ids } = req.query || {};
 
       if (summary === 'true' || summary === '1') {
         const data = await getPoliciesSummary(sql);
@@ -20,17 +23,25 @@ export default async function handler(req, res) {
         return res.status(200).json(data);
       }
 
-      if (fields === 'qr') {
-        const rows = await getPoliciesForQrExport(sql);
+      if (fields === 'qr' || fields === 'export') {
+        const rows = await getPoliciesForQrExport(sql, {
+          prefix,
+          search,
+          limit,
+          ids,
+          includeAllFields: fields === 'export',
+        });
         res.setHeader('Cache-Control', 'private, no-cache');
         return res.status(200).json(rows);
       }
 
-      if (page !== undefined || limit !== undefined || search !== undefined) {
+      if (page !== undefined || limit !== undefined || search !== undefined || prefix !== undefined || sort !== undefined) {
         const data = await getPoliciesPaginated(sql, {
           page,
           limit,
           search,
+          prefix,
+          sort,
           full: full === 'true' || full === '1',
         });
         res.setHeader('Cache-Control', 'private, no-cache');
@@ -42,30 +53,24 @@ export default async function handler(req, res) {
     }
 
     if (req.method === 'POST') {
-      const {
-        yellow_card_number, pic_name, policy_number, issued_on, issued_timestamp,
-        valid_from, valid_upto, customer_name, vehicle_make, vehicle_reg_number,
-        countries_covered, vehicle_engine_number, vehicle_chassis_number,
-        vehicle_color, no_of_seats, issuing_nb_contact, secretariat_contact
-      } = req.body;
+      const actor = await requireAuth(req, res);
+      if (!actor) return;
 
-      const result = await sql`
-        INSERT INTO yellow_card_policies (
-          yellow_card_number, pic_name, policy_number, issued_on, issued_timestamp,
-          valid_from, valid_upto, customer_name, vehicle_make, vehicle_reg_number,
-          countries_covered, vehicle_engine_number, vehicle_chassis_number,
-          vehicle_color, no_of_seats, issuing_nb_contact, secretariat_contact
-        ) VALUES (
-          ${yellow_card_number}, ${pic_name}, ${policy_number}, ${issued_on}, ${issued_timestamp},
-          ${valid_from}, ${valid_upto}, ${customer_name}, ${vehicle_make}, ${vehicle_reg_number},
-          ${countries_covered}, ${vehicle_engine_number}, ${vehicle_chassis_number},
-          ${vehicle_color}, ${no_of_seats}, ${issuing_nb_contact}, ${secretariat_contact}
-        ) RETURNING *
-      `;
-      return res.status(201).json(result[0]);
+      const sql = getSql();
+      const { status, body } = await createPolicyRecord(sql, req.body);
+      return res.status(status).json(body);
     }
 
-    res.setHeader('Allow', ['GET', 'POST']);
+    if (req.method === 'DELETE') {
+      const actor = await requireAuth(req, res);
+      if (!actor) return;
+
+      const sql = getSql();
+      const { status, body } = await deletePoliciesBatch(sql, req.body?.ids ?? req.query?.ids);
+      return res.status(status).json(body);
+    }
+
+    res.setHeader('Allow', ['GET', 'POST', 'DELETE']);
     return res.status(405).json({ error: `Method ${req.method} not allowed` });
   } catch (error) {
     console.error('API Error:', error);

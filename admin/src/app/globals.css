@@ -120,3 +120,15 @@
     @apply bg-background text-foreground;
   }
 }
+
+@media print {
+  [data-slot="sidebar"],
+  [data-sidebar="sidebar"],
+  header {
+    display: none !important;
+  }
+  main {
+    padding: 0 !important;
+    background: #ffffff !important;
+  }
+}

@@ -7,10 +7,13 @@ import cors from 'cors';
 import 'dotenv/config';
 import {
   checkYellowCardExistence,
+  createPolicyRecord,
+  deletePoliciesBatch,
   getLatestNbContact,
   getPoliciesForQrExport,
   getPoliciesPaginated,
   getPoliciesSummary,
+  updatePolicyRecord,
   verifyYellowCardPolicy,
 } from './lib/policies-service.js';
 
@@ -77,17 +80,49 @@ app.get('/api/auth/me', authMiddleware, (req, res) => {
   res.json({ user: { id: req.user.userId, username: req.user.username } });
 });
 
+app.get('/api/auth/users', authMiddleware, async (req, res) => {
+  try {
+    const users = await sql`SELECT id, username, created_at FROM admin_users ORDER BY id DESC`;
+    res.json({ users });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+app.delete('/api/auth/users', authMiddleware, async (req, res) => {
+  const targetId = Number.parseInt(String(req.query?.id ?? req.body?.id ?? ''), 10);
+  if (!Number.isInteger(targetId) || targetId <= 0) {
+    return res.status(400).json({ error: 'Valid user ID required' });
+  }
+  if (targetId === Number(req.user.userId)) {
+    return res.status(400).json({ error: 'Cannot delete active admin user' });
+  }
+  try {
+    const deleted = await sql`DELETE FROM admin_users WHERE id = ${targetId} RETURNING id`;
+    if (deleted.length === 0) return res.status(404).json({ error: 'User not found' });
+    res.json({ success: true, id: deleted[0].id });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
 app.post('/api/auth/register', authMiddleware, async (req, res) => {
   const { username, password } = req.body;
   if (!username || !password) return res.status(400).json({ error: 'Username and password required' });
 
   try {
     const passwordHash = await bcrypt.hash(password, 10);
-    await sql`INSERT INTO admin_users (username, password_hash) VALUES (${username}, ${passwordHash})`;
-    res.json({ success: true, message: 'User created' });
+    const created = await sql`
+      INSERT INTO admin_users (username, password_hash)
+      VALUES (${username.trim()}, ${passwordHash})
+      RETURNING id, username, created_at
+    `;
+    res.status(201).json({ success: true, message: 'User created', user: created[0] });
   } catch (err) {
-    if (err.message.includes('duplicate')) {
-      return res.status(400).json({ error: 'Username already exists' });
+    if (err?.code === '23505' || err.message.includes('duplicate')) {
+      return res.status(409).json({ error: 'Username already exists' });
     }
     console.error(err);
     res.status(500).json({ error: 'Server error' });
@@ -97,23 +132,31 @@ app.post('/api/auth/register', authMiddleware, async (req, res) => {
 // Policy routes
 app.get('/api/policies', async (req, res) => {
   try {
-    const { summary, fields, page, limit, search, full } = req.query || {};
+    const { summary, fields, page, limit, search, prefix, sort, full, ids } = req.query || {};
 
     if (summary === 'true' || summary === '1') {
       const data = await getPoliciesSummary(sql);
       return res.json(data);
     }
 
-    if (fields === 'qr') {
-      const rows = await getPoliciesForQrExport(sql);
+    if (fields === 'qr' || fields === 'export') {
+      const rows = await getPoliciesForQrExport(sql, {
+        prefix,
+        search,
+        limit,
+        ids,
+        includeAllFields: fields === 'export',
+      });
       return res.json(rows);
     }
 
-    if (page !== undefined || limit !== undefined || search !== undefined) {
+    if (page !== undefined || limit !== undefined || search !== undefined || prefix !== undefined || sort !== undefined) {
       const data = await getPoliciesPaginated(sql, {
         page,
         limit,
         search,
+        prefix,
+        sort,
         full: full === 'true' || full === '1',
       });
       return res.json(data);
@@ -128,51 +171,19 @@ app.get('/api/policies', async (req, res) => {
 });
 
 app.post('/api/policies', authMiddleware, async (req, res) => {
-  const p = req.body;
   try {
-    // Auto-Increment Serial Number Logic
-    const lastSerialResult = await sql`
-      SELECT serial_number FROM yellow_card_policies 
-      WHERE serial_number IS NOT NULL 
-      ORDER BY id DESC LIMIT 1
-    `;
+    const { status, body } = await createPolicyRecord(sql, req.body);
+    res.status(status).json(body);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
 
-    let nextSerialInt;
-    if (lastSerialResult.length === 0 || !lastSerialResult[0].serial_number) {
-      // First time: Start from User Provided Seed (Last was 0066173 -> Start at 0066174)
-      nextSerialInt = 66174;
-      console.log(`First run: No serial found. Starting at: ${nextSerialInt}`);
-    } else {
-      // Increment
-      try {
-        const lastVal = parseInt(lastSerialResult[0].serial_number.replace(/\D/g, ''));
-        nextSerialInt = lastVal + 1;
-      } catch (e) {
-        nextSerialInt = 66174; // Fallback
-      }
-    }
-
-    // Format as 7 digits with leading zeros (e.g. 0066174)
-    const nextSerialStr = nextSerialInt.toString().padStart(7, '0');
-
-    const result = await sql`
-      INSERT INTO yellow_card_policies (
-        yellow_card_number, pic_name, policy_number, issued_on, issued_timestamp,
-        valid_from, valid_upto, customer_name, vehicle_make, vehicle_reg_number,
-        countries_covered, vehicle_engine_number, vehicle_chassis_number,
-        vehicle_color, no_of_seats, issuing_nb_contact, secretariat_contact,
-        vehicle_type, vehicle_usage, customer_address, insurer_address,
-        financial_premium, financial_tax, financial_total, serial_number
-      ) VALUES (
-        ${p.yellow_card_number}, ${p.pic_name}, ${p.policy_number}, ${p.issued_on}, ${p.issued_timestamp},
-        ${p.valid_from}, ${p.valid_upto}, ${p.customer_name}, ${p.vehicle_make}, ${p.vehicle_reg_number},
-        ${p.countries_covered}, ${p.vehicle_engine_number}, ${p.vehicle_chassis_number},
-        ${p.vehicle_color}, ${p.no_of_seats}, ${p.issuing_nb_contact}, ${p.secretariat_contact},
-        ${p.vehicle_type}, ${p.vehicle_usage}, ${p.customer_address}, ${p.insurer_address},
-        ${p.financial_premium}, ${p.financial_tax}, ${p.financial_total}, ${nextSerialStr}
-      ) RETURNING *
-    `;
-    res.status(201).json(result[0]);
+app.delete('/api/policies', authMiddleware, async (req, res) => {
+  try {
+    const { status, body } = await deletePoliciesBatch(sql, req.body?.ids ?? req.query?.ids);
+    res.status(status).json(body);
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Server error' });
@@ -237,26 +248,9 @@ app.get('/api/policies/:id', async (req, res) => {
 });
 
 app.put('/api/policies/:id', authMiddleware, async (req, res) => {
-  const p = req.body;
   try {
-    const result = await sql`
-      UPDATE yellow_card_policies SET
-        yellow_card_number = ${p.yellow_card_number}, pic_name = ${p.pic_name},
-        policy_number = ${p.policy_number}, issued_on = ${p.issued_on},
-        issued_timestamp = ${p.issued_timestamp}, valid_from = ${p.valid_from},
-        valid_upto = ${p.valid_upto}, customer_name = ${p.customer_name},
-        vehicle_make = ${p.vehicle_make}, vehicle_reg_number = ${p.vehicle_reg_number},
-        countries_covered = ${p.countries_covered}, vehicle_engine_number = ${p.vehicle_engine_number},
-        vehicle_chassis_number = ${p.vehicle_chassis_number}, vehicle_color = ${p.vehicle_color},
-        no_of_seats = ${p.no_of_seats}, issuing_nb_contact = ${p.issuing_nb_contact},
-        secretariat_contact = ${p.secretariat_contact}, vehicle_type = ${p.vehicle_type},
-        vehicle_usage = ${p.vehicle_usage}, customer_address = ${p.customer_address},
-        insurer_address = ${p.insurer_address}, financial_premium = ${p.financial_premium},
-        financial_tax = ${p.financial_tax}, financial_total = ${p.financial_total}
-      WHERE id = ${req.params.id} RETURNING *
-    `;
-    if (result.length === 0) return res.status(404).json({ error: 'Not found' });
-    res.json(result[0]);
+    const { status, body } = await updatePolicyRecord(sql, req.params.id, req.body);
+    res.status(status).json(body);
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Server error' });

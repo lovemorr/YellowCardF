@@ -10,6 +10,8 @@
     { "src": "/api/auth/login", "dest": "/api/auth/login.js" },
     { "src": "/api/auth/logout", "dest": "/api/auth/logout.js" },
     { "src": "/api/auth/me", "dest": "/api/auth/me.js" },
+    { "src": "/api/auth/register", "dest": "/api/auth/users.js" },
+    { "src": "/api/auth/users", "dest": "/api/auth/users.js" },
     { "src": "/api/policies/verify", "dest": "/api/policies/verify.js" },
     { "src": "/api/policies/check", "dest": "/api/policies/check.js" },
     { "src": "/api/policies/nb-contact", "dest": "/api/policies/nb-contact.js" },

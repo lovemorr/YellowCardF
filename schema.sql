@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS yellow_card_policies (
   financial_premium VARCHAR(50),
   financial_tax VARCHAR(50),
   financial_total VARCHAR(50),
+  serial_number VARCHAR(50),
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
@@ -37,7 +38,8 @@ CREATE TABLE IF NOT EXISTS admin_users (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
--- Index for faster lookups (including prefix LIKE 'XX%' queries)
+-- Index for faster lookups (including prefix LIKE 'XX%' and date-ordered queries)
 CREATE INDEX IF NOT EXISTS idx_yellow_card_number ON yellow_card_policies(yellow_card_number);
 CREATE INDEX IF NOT EXISTS idx_yellow_card_number_pattern ON yellow_card_policies(yellow_card_number varchar_pattern_ops);
+CREATE INDEX IF NOT EXISTS idx_yellow_card_created_at ON yellow_card_policies(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_admin_username ON admin_users(username);

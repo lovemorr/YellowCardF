@@ -1,8 +1,9 @@
 "use client"
 
+import { useEffect, useState } from "react"
 import { LayoutGrid, FileStack, FilePlus2, Users2, LogOut, Zap, Package } from "lucide-react"
 import Link from "next/link"
-import { usePathname } from "next/navigation"
+import { usePathname, useRouter } from "next/navigation"
 import {
   Sidebar,
   SidebarContent,
@@ -14,8 +15,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar"
-import { logout } from "@/lib/api"
-import { useRouter } from "next/navigation"
+import { getMe, logout } from "@/lib/api"
 
 const menuItems = [
   { title: "Dashboard", url: "/", icon: LayoutGrid },
@@ -28,6 +28,23 @@ const menuItems = [
 export function AppSidebar() {
   const pathname = usePathname()
   const router = useRouter()
+  const [username, setUsername] = useState("Admin")
+
+  useEffect(() => {
+    let active = true
+    getMe()
+      .then((res) => {
+        if (active && res?.user?.username) {
+          setUsername(res.user.username)
+        }
+      })
+      .catch(() => {
+        // Ignore on unauthenticated view
+      })
+    return () => {
+      active = false
+    }
+  }, [])
 
   const handleLogout = async () => {
     await logout()
@@ -100,11 +117,11 @@ export function AppSidebar() {
         <div className="rounded-xl bg-muted dark:bg-slate-800/50 p-3 mb-2 group-data-[collapsible=icon]:hidden">
           <div className="flex items-center gap-3">
             <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-slate-500 to-slate-600 dark:from-slate-600 dark:to-slate-700 flex items-center justify-center">
-              <span className="text-xs font-bold text-white">AD</span>
+              <span className="text-xs font-bold text-white uppercase">{username.substring(0, 2)}</span>
             </div>
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium text-foreground dark:text-white truncate">Admin</p>
-              <p className="text-xs text-muted-foreground dark:text-slate-400">Logged in</p>
+              <p className="text-sm font-medium text-foreground dark:text-white truncate">{username}</p>
+              <p className="text-xs text-muted-foreground dark:text-slate-400">Signed in</p>
             </div>
           </div>
         </div>

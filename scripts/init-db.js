@@ -48,6 +48,7 @@ async function initDb() {
     // Create indexes
     await sql`CREATE INDEX IF NOT EXISTS idx_yellow_card_number ON yellow_card_policies(yellow_card_number)`;
     await sql`CREATE INDEX IF NOT EXISTS idx_yellow_card_number_pattern ON yellow_card_policies(yellow_card_number varchar_pattern_ops)`;
+    await sql`CREATE INDEX IF NOT EXISTS idx_yellow_card_created_at ON yellow_card_policies(created_at DESC)`;
     await sql`CREATE INDEX IF NOT EXISTS idx_admin_username ON admin_users(username)`;
     console.log('✓ Indexes created');
 

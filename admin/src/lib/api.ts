@@ -1,5 +1,18 @@
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || '';
 
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
+}
+
+export function isUnauthorizedError(err: unknown): boolean {
+  return err instanceof ApiError && err.status === 401;
+}
+
 export interface PolicySummaryItem {
   id: number;
   yellow_card_number: string;
@@ -13,6 +26,9 @@ export interface DashboardSummary {
   total: number;
   prefixes: { name: string; count: number }[];
   recent: PolicySummaryItem[];
+  monthly?: { ym?: string; month: string; policies: number }[];
+  thisMonth?: number;
+  lastMonth?: number;
 }
 
 export interface PolicyListItem {
@@ -35,6 +51,16 @@ export interface PaginatedPoliciesResponse {
 export interface QrExportPolicy {
   id: number;
   yellow_card_number: string;
+  customer_name?: string;
+  vehicle_reg_number?: string;
+  valid_from?: string;
+  valid_upto?: string;
+}
+
+export interface AdminUser {
+  id: number;
+  username: string;
+  created_at?: string;
 }
 
 export interface PolicyDetail extends Record<string, string> {
@@ -55,6 +81,14 @@ export interface PolicyDetail extends Record<string, string> {
   countries_covered: string;
   issuing_nb_contact: string;
   secretariat_contact: string;
+  vehicle_type: string;
+  vehicle_usage: string;
+  customer_address: string;
+  insurer_address: string;
+  financial_premium: string;
+  financial_tax: string;
+  financial_total: string;
+  serial_number: string;
 }
 
 interface CacheEntry<T> {
@@ -205,17 +239,33 @@ export async function fetchApi(endpoint: string, options?: RequestInit) {
   throw new Error('Request failed');
 }
 
-async function fetchJsonCached<T>(key: string, endpoint: string, ttlMs = DATA_CACHE_TTL_MS): Promise<T> {
-  const cached = getCached<T>(key);
-  if (cached !== null) return cached;
+async function readApiError(res: Response, fallback: string): Promise<ApiError> {
+  try {
+    const payload = (await res.json()) as { error?: string; message?: string };
+    return new ApiError(payload.error || payload.message || fallback, res.status);
+  } catch {
+    return new ApiError(fallback, res.status);
+  }
+}
 
-  const existing = inFlightRequests.get(key);
-  if (existing) return existing as Promise<T>;
+async function fetchJsonCached<T>(
+  key: string,
+  endpoint: string,
+  ttlMs = DATA_CACHE_TTL_MS,
+  force = false
+): Promise<T> {
+  if (!force) {
+    const cached = getCached<T>(key);
+    if (cached !== null) return cached;
+
+    const existing = inFlightRequests.get(key);
+    if (existing) return existing as Promise<T>;
+  }
 
   const request = (async () => {
     const res = await fetchApi(endpoint);
     if (!res.ok) {
-      throw new Error(`Request failed (${res.status})`);
+      throw await readApiError(res, `Request failed (${res.status})`);
     }
     const data = (await res.json()) as T;
     setCached(key, data, ttlMs);
@@ -265,7 +315,7 @@ export async function getMe() {
 
   authInFlight = (async () => {
     const res = await fetchApi('/api/auth/me');
-    if (!res.ok) throw new Error('Not authenticated');
+    if (!res.ok) throw await readApiError(res, 'Not authenticated');
     const data = await res.json();
     const entry = { data, expiresAt: Date.now() + AUTH_CACHE_TTL_MS };
     authCache = entry;
@@ -280,38 +330,81 @@ export async function getMe() {
   }
 }
 
-export async function getDashboardSummary(): Promise<DashboardSummary> {
-  return fetchJsonCached<DashboardSummary>('summary', '/api/policies?summary=true');
+export async function getDashboardSummary(force = false): Promise<DashboardSummary> {
+  return fetchJsonCached<DashboardSummary>('summary', '/api/policies?summary=true', DATA_CACHE_TTL_MS, force);
 }
 
 export async function getPoliciesPaginated(
-  { page = 1, limit = 25, search = '' }: { page?: number; limit?: number; search?: string } = {},
+  {
+    page = 1,
+    limit = 25,
+    search = '',
+    prefix = '',
+    sort = 'newest',
+    force = false,
+  }: {
+    page?: number;
+    limit?: number;
+    search?: string;
+    prefix?: string;
+    sort?: string;
+    force?: boolean;
+  } = {},
   signal?: AbortSignal
 ): Promise<PaginatedPoliciesResponse> {
   const trimmedSearch = search.trim();
+  const normalizedPrefix = prefix.trim().toUpperCase();
   const params = new URLSearchParams({
     page: String(page),
     limit: String(limit),
+    sort,
   });
   if (trimmedSearch) params.set('search', trimmedSearch);
+  if (normalizedPrefix && normalizedPrefix !== 'ALL') params.set('prefix', normalizedPrefix);
 
   const key = `list:${params.toString()}`;
   if (!signal) {
-    return fetchJsonCached<PaginatedPoliciesResponse>(key, `/api/policies?${params.toString()}`);
+    return fetchJsonCached<PaginatedPoliciesResponse>(key, `/api/policies?${params.toString()}`, DATA_CACHE_TTL_MS, force);
   }
 
-  const cached = getCached<PaginatedPoliciesResponse>(key);
-  if (cached !== null) return cached;
+  if (!force) {
+    const cached = getCached<PaginatedPoliciesResponse>(key);
+    if (cached !== null) return cached;
+  }
 
   const res = await fetchApi(`/api/policies?${params.toString()}`, { signal });
-  if (!res.ok) throw new Error('Failed to load policies');
+  if (!res.ok) throw await readApiError(res, 'Failed to load policies');
   const data = (await res.json()) as PaginatedPoliciesResponse;
   setCached(key, data);
   return data;
 }
 
-export async function getPoliciesForExport(): Promise<QrExportPolicy[]> {
-  return fetchJsonCached<QrExportPolicy[]>('export:qr', '/api/policies?fields=qr');
+export async function getPoliciesForExport(
+  {
+    prefix = '',
+    search = '',
+    limit,
+    ids,
+    fields = 'qr',
+  }: {
+    prefix?: string;
+    search?: string;
+    limit?: number;
+    ids?: number[];
+    fields?: 'qr' | 'export';
+  } = {},
+  signal?: AbortSignal
+): Promise<QrExportPolicy[] | Record<string, unknown>[]> {
+  const params = new URLSearchParams({ fields });
+  const normalizedPrefix = prefix.trim().toUpperCase();
+  if (normalizedPrefix && normalizedPrefix !== 'ALL') params.set('prefix', normalizedPrefix);
+  if (search.trim()) params.set('search', search.trim());
+  if (limit && limit > 0) params.set('limit', String(limit));
+  if (ids && ids.length > 0) params.set('ids', ids.join(','));
+
+  const res = await fetchApi(`/api/policies?${params.toString()}`, { signal });
+  if (!res.ok) throw await readApiError(res, 'Failed to fetch export policies');
+  return res.json();
 }
 
 export async function getPolicies(): Promise<PolicyDetail[]> {
@@ -328,8 +421,7 @@ export async function createPolicy(data: Record<string, string>) {
     body: JSON.stringify(data),
   });
   if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.error || 'Failed to create policy');
+    throw await readApiError(res, 'Failed to create policy');
   }
   invalidatePolicyCaches();
   return res.json();
@@ -341,8 +433,7 @@ export async function updatePolicy(id: number, data: Record<string, string>) {
     body: JSON.stringify(data),
   });
   if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.error || 'Failed to update policy');
+    throw await readApiError(res, 'Failed to update policy');
   }
   invalidatePolicyCaches();
   return res.json();
@@ -351,11 +442,32 @@ export async function updatePolicy(id: number, data: Record<string, string>) {
 export async function deletePolicy(id: number) {
   const res = await fetchApi(`/api/policies/${id}`, { method: 'DELETE' });
   if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.error || 'Failed to delete policy');
+    throw await readApiError(res, 'Failed to delete policy');
   }
   invalidatePolicyCaches();
   return res.json();
+}
+
+export async function deletePoliciesBatch(ids: number[]) {
+  const res = await fetchApi('/api/policies', {
+    method: 'DELETE',
+    body: JSON.stringify({ ids }),
+  });
+  if (!res.ok) {
+    throw await readApiError(res, 'Failed to delete selected policies');
+  }
+  invalidatePolicyCaches();
+  return res.json() as Promise<{ deletedCount: number; deletedIds: number[] }>;
+}
+
+export async function checkYellowCardNumbers(candidates: string[]): Promise<string[]> {
+  if (candidates.length === 0) return [];
+  const res = await fetchApi(
+    `/api/policies/check?yellow_card_numbers=${encodeURIComponent(candidates.join(','))}`
+  );
+  if (!res.ok) throw await readApiError(res, 'Failed to check card availability');
+  const data = (await res.json()) as { existing?: string[] };
+  return data.existing ?? [];
 }
 
 export async function getNBContact(prefix: string, signal?: AbortSignal) {
@@ -367,8 +479,32 @@ export async function getNBContact(prefix: string, signal?: AbortSignal) {
   const res = await fetchApi(`/api/policies/nb-contact?prefix=${encodeURIComponent(normalized)}`, {
     signal,
   });
-  if (!res.ok) throw new Error('Failed to load NB contact');
+  if (!res.ok) throw await readApiError(res, 'Failed to load NB contact');
   const data = await res.json();
   setCached(key, data, 300_000);
   return data;
+}
+
+export async function getAdminUsers(): Promise<AdminUser[]> {
+  const res = await fetchApi('/api/auth/users');
+  if (!res.ok) throw await readApiError(res, 'Failed to load admin users');
+  const data = (await res.json()) as { users?: AdminUser[] };
+  return data.users ?? [];
+}
+
+export async function createAdminUser(username: string, password: string): Promise<AdminUser> {
+  const res = await fetchApi('/api/auth/users', {
+    method: 'POST',
+    body: JSON.stringify({ username, password }),
+  });
+  if (!res.ok) throw await readApiError(res, 'Failed to create user');
+  const data = (await res.json()) as { user: AdminUser };
+  return data.user;
+}
+
+export async function deleteAdminUser(id: number): Promise<void> {
+  const res = await fetchApi(`/api/auth/users?id=${id}`, {
+    method: 'DELETE',
+  });
+  if (!res.ok) throw await readApiError(res, 'Failed to delete user');
 }

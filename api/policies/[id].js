@@ -1,15 +1,20 @@
 import { getSql } from '../../lib/db.js';
 import { handleCors } from '../../lib/cors.js';
+import { requireAuth } from '../../lib/auth.js';
+import { updatePolicyRecord } from '../../lib/policies-service.js';
 
 export default async function handler(req, res) {
   if (handleCors(req, res)) return;
-  
-  const { id } = req.query;
+
+  const numericId = Number.parseInt(String(req.query?.id ?? ''), 10);
+  if (!Number.isInteger(numericId) || numericId <= 0) {
+    return res.status(400).json({ error: 'Valid numeric policy ID is required' });
+  }
 
   try {
-    const sql = getSql();
     if (req.method === 'GET') {
-      const result = await sql`SELECT * FROM yellow_card_policies WHERE id = ${id} LIMIT 1`;
+      const sql = getSql();
+      const result = await sql`SELECT * FROM yellow_card_policies WHERE id = ${numericId} LIMIT 1`;
       if (result.length === 0) {
         return res.status(404).json({ error: 'Policy not found' });
       }
@@ -18,43 +23,24 @@ export default async function handler(req, res) {
     }
 
     if (req.method === 'PUT') {
-      const {
-        yellow_card_number, pic_name, policy_number, issued_on, issued_timestamp,
-        valid_from, valid_upto, customer_name, vehicle_make, vehicle_reg_number,
-        countries_covered, vehicle_engine_number, vehicle_chassis_number,
-        vehicle_color, no_of_seats, issuing_nb_contact, secretariat_contact
-      } = req.body;
+      const actor = await requireAuth(req, res);
+      if (!actor) return;
 
-      const result = await sql`
-        UPDATE yellow_card_policies SET
-          yellow_card_number = ${yellow_card_number},
-          pic_name = ${pic_name},
-          policy_number = ${policy_number},
-          issued_on = ${issued_on},
-          issued_timestamp = ${issued_timestamp},
-          valid_from = ${valid_from},
-          valid_upto = ${valid_upto},
-          customer_name = ${customer_name},
-          vehicle_make = ${vehicle_make},
-          vehicle_reg_number = ${vehicle_reg_number},
-          countries_covered = ${countries_covered},
-          vehicle_engine_number = ${vehicle_engine_number},
-          vehicle_chassis_number = ${vehicle_chassis_number},
-          vehicle_color = ${vehicle_color},
-          no_of_seats = ${no_of_seats},
-          issuing_nb_contact = ${issuing_nb_contact},
-          secretariat_contact = ${secretariat_contact}
-        WHERE id = ${id}
-        RETURNING *
-      `;
-      if (result.length === 0) {
-        return res.status(404).json({ error: 'Policy not found' });
-      }
-      return res.status(200).json(result[0]);
+      const sql = getSql();
+      const { status, body } = await updatePolicyRecord(sql, numericId, req.body);
+      return res.status(status).json(body);
     }
 
     if (req.method === 'DELETE') {
-      const result = await sql`DELETE FROM yellow_card_policies WHERE id = ${id} RETURNING id`;
+      const actor = await requireAuth(req, res);
+      if (!actor) return;
+
+      const sql = getSql();
+      const result = await sql`
+        DELETE FROM yellow_card_policies
+        WHERE id = ${numericId}
+        RETURNING id
+      `;
       if (result.length === 0) {
         return res.status(404).json({ error: 'Policy not found' });
       }

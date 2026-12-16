@@ -1,14 +1,32 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import dynamic from "next/dynamic"
+import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { DashboardLayout } from "@/components/dashboard-layout"
-import { getDashboardSummary, getMe, type DashboardSummary } from "@/lib/api"
-import { FileText, TrendingUp, ArrowUpRight, Activity, Database, Globe2 } from "lucide-react"
-import Link from "next/link"
+import {
+  getDashboardSummary,
+  getMe,
+  isUnauthorizedError,
+  type DashboardSummary,
+} from "@/lib/api"
+import {
+  Activity,
+  AlertCircle,
+  ArrowUpRight,
+  Database,
+  FilePlus2,
+  FileStack,
+  FileText,
+  Globe2,
+  Package,
+  RefreshCw,
+  TrendingUp,
+} from "lucide-react"
 
 function StatSkeleton() {
   return (
@@ -73,28 +91,53 @@ function RecentSkeleton() {
 
 export default function DashboardPage() {
   const [summary, setSummary] = useState<DashboardSummary | null>(null)
-  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
   const router = useRouter()
+  const [refreshState, setRefreshState] = useState({ nonce: 0, force: false })
+  const [loadedNonce, setLoadedNonce] = useState(-1)
+  const loading = loadedNonce !== refreshState.nonce
 
   useEffect(() => {
     let active = true
 
-    Promise.all([getMe(), getDashboardSummary()])
+    Promise.all([getMe(), getDashboardSummary(refreshState.force)])
       .then(([, data]) => {
         if (!active) return
         setSummary(data)
-        setLoading(false)
+        setError(null)
+        setLoadedNonce(refreshState.nonce)
       })
-      .catch(() => {
-        if (active) router.push("/login")
+      .catch((err) => {
+        if (!active) return
+        if (isUnauthorizedError(err)) {
+          router.push("/login")
+          return
+        }
+        setError(err instanceof Error ? err.message : "Failed to load dashboard summary")
+        setLoadedNonce(refreshState.nonce)
       })
 
     return () => {
       active = false
     }
-  }, [router])
+  }, [refreshState, router])
 
-  const { totalPolicies, recentPolicies, zmPolicies, zwPolicies, pieData, barData, monthlyData } = useMemo(() => {
+  const triggerRefresh = useCallback(() => {
+    setError(null)
+    setRefreshState((prev) => ({ nonce: prev.nonce + 1, force: true }))
+  }, [])
+
+  const {
+    totalPolicies,
+    recentPolicies,
+    zmPolicies,
+    zwPolicies,
+    thisMonthCount,
+    monthTrendDesc,
+    pieData,
+    barData,
+    monthlyData,
+  } = useMemo(() => {
     const total = summary?.total ?? 0
     const prefixes = summary?.prefixes ?? []
     const prefixMap = new Map(prefixes.map((p) => [p.name, p.count]))
@@ -113,20 +156,35 @@ export default function DashboardPage() {
 
     const bar = [...prefixes].sort((a, b) => b.count - a.count).slice(0, 6)
 
-    const monthly = [
-      { month: "Jul", policies: Math.floor(total * 0.6) },
-      { month: "Aug", policies: Math.floor(total * 0.7) },
-      { month: "Sep", policies: Math.floor(total * 0.75) },
-      { month: "Oct", policies: Math.floor(total * 0.85) },
-      { month: "Nov", policies: Math.floor(total * 0.95) },
-      { month: "Dec", policies: total },
-    ]
+    const monthly =
+      summary?.monthly && summary.monthly.length > 0
+        ? summary.monthly.map((m) => ({ month: m.month, policies: m.policies }))
+        : [
+            { month: "Jul", policies: 0 },
+            { month: "Aug", policies: 0 },
+            { month: "Sep", policies: 0 },
+            { month: "Oct", policies: 0 },
+            { month: "Nov", policies: 0 },
+            { month: "Dec", policies: 0 },
+          ]
+
+    const cur = summary?.thisMonth ?? (monthly.length > 0 ? monthly[monthly.length - 1].policies : 0)
+    const prev = summary?.lastMonth ?? (monthly.length > 1 ? monthly[monthly.length - 2].policies : 0)
+    let trendLabel = "No prior month data"
+    if (prev > 0) {
+      const pct = Math.round(((cur - prev) / prev) * 100)
+      trendLabel = `${pct >= 0 ? "+" : ""}${pct}% vs last month (${prev})`
+    } else if (cur > 0) {
+      trendLabel = `${cur} issued this month`
+    }
 
     return {
       totalPolicies: total,
       recentPolicies: summary?.recent ?? [],
       zmPolicies: zm,
       zwPolicies: zw,
+      thisMonthCount: cur,
+      monthTrendDesc: trendLabel,
       pieData: pie,
       barData: bar,
       monthlyData: monthly,
@@ -159,9 +217,9 @@ export default function DashboardPage() {
       shadow: "shadow-violet-500/20",
     },
     {
-      title: "Growth",
-      value: "+12%",
-      description: "vs last month",
+      title: "This Month",
+      value: thisMonthCount,
+      description: monthTrendDesc,
       icon: TrendingUp,
       gradient: "from-cyan-500 to-cyan-600",
       shadow: "shadow-cyan-500/20",
@@ -171,6 +229,53 @@ export default function DashboardPage() {
   return (
     <DashboardLayout title="Dashboard">
       <div className="space-y-6">
+        {/* Quick Actions */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              asChild
+              className="h-9 bg-gradient-to-r from-blue-500 to-indigo-600 hover:from-blue-600 hover:to-indigo-700 shadow-md shadow-blue-500/20 rounded-xl text-xs"
+            >
+              <Link href="/policies/new">
+                <FilePlus2 className="mr-1.5 h-3.5 w-3.5" /> Add Policy
+              </Link>
+            </Button>
+            <Button variant="outline" asChild className="h-9 rounded-xl text-xs">
+              <Link href="/policies">
+                <FileStack className="mr-1.5 h-3.5 w-3.5" /> Manage Policies
+              </Link>
+            </Button>
+            <Button variant="outline" asChild className="h-9 rounded-xl text-xs">
+              <Link href="/policies/export">
+                <Package className="mr-1.5 h-3.5 w-3.5" /> Batch QR Export
+              </Link>
+            </Button>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={triggerRefresh}
+            disabled={loading}
+            className="h-9 rounded-xl text-xs gap-1.5"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+            Refresh
+          </Button>
+        </div>
+
+        {/* Error Alert */}
+        {error && (
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-600 dark:text-red-400">
+            <div className="flex items-center gap-2">
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              <span>{error}</span>
+            </div>
+            <Button size="sm" variant="outline" onClick={triggerRefresh} className="h-7 text-xs rounded-lg">
+              Retry
+            </Button>
+          </div>
+        )}
+
         {/* Stats Grid */}
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
           {loading ? (
@@ -245,13 +350,15 @@ export default function DashboardPage() {
                     className="flex items-center justify-between p-3 rounded-xl bg-muted/50 dark:bg-slate-800/30 hover:bg-muted dark:hover:bg-slate-800/50 transition-colors duration-200 group"
                   >
                     <div className="flex items-center gap-4">
-                      <div className={`h-12 w-12 rounded-xl flex items-center justify-center text-sm font-bold shadow-lg transition-transform group-hover:scale-105 ${
-                        policy.yellow_card_number?.startsWith('ZM')
-                          ? 'bg-gradient-to-br from-blue-500 to-blue-600 text-white shadow-blue-500/20'
-                          : policy.yellow_card_number?.startsWith('ZW')
-                          ? 'bg-gradient-to-br from-indigo-500 to-indigo-600 text-white shadow-indigo-500/20'
-                          : 'bg-gradient-to-br from-violet-500 to-violet-600 text-white shadow-violet-500/20'
-                      }`}>
+                      <div
+                        className={`h-12 w-12 rounded-xl flex items-center justify-center text-sm font-bold shadow-lg transition-transform group-hover:scale-105 ${
+                          policy.yellow_card_number?.startsWith("ZM")
+                            ? "bg-gradient-to-br from-blue-500 to-blue-600 text-white shadow-blue-500/20"
+                            : policy.yellow_card_number?.startsWith("ZW")
+                            ? "bg-gradient-to-br from-indigo-500 to-indigo-600 text-white shadow-indigo-500/20"
+                            : "bg-gradient-to-br from-violet-500 to-violet-600 text-white shadow-violet-500/20"
+                        }`}
+                      >
                         {policy.yellow_card_number?.substring(0, 2)}
                       </div>
                       <div>
