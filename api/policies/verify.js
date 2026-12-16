@@ -1,8 +1,6 @@
-import { neon } from '@neondatabase/serverless';
+import { getSql } from '../_db.js';
 import { handleCors } from '../_cors.js';
 import { verifyYellowCardPolicy } from '../_policies-service.js';
-
-const sql = neon(process.env.DATABASE_URL);
 
 export default async function handler(req, res) {
   if (handleCors(req, res)) return;
@@ -19,7 +17,7 @@ export default async function handler(req, res) {
   }
 
   try {
-    const { status, body } = await verifyYellowCardPolicy(sql, yellow_card_number);
+    const { status, body } = await verifyYellowCardPolicy(getSql, yellow_card_number);
     res.setHeader('Cache-Control', 'public, max-age=10, stale-while-revalidate=30');
     return res.status(status).json(body);
   } catch (error) {

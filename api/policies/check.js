@@ -1,8 +1,6 @@
-import { neon } from '@neondatabase/serverless';
+import { getSql } from '../_db.js';
 import { handleCors } from '../_cors.js';
 import { checkYellowCardExistence } from '../_policies-service.js';
-
-const sql = neon(process.env.DATABASE_URL);
 
 export default async function handler(req, res) {
   if (handleCors(req, res)) return;
@@ -19,7 +17,7 @@ export default async function handler(req, res) {
   }
 
   try {
-    const data = await checkYellowCardExistence(sql, {
+    const data = await checkYellowCardExistence(getSql(), {
       yellowCardNumber: yellow_card_number,
       yellowCardNumbers: yellow_card_numbers,
     });

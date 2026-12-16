@@ -1,9 +1,7 @@
-import { neon } from '@neondatabase/serverless';
+import { getSql } from '../_db.js';
 import bcrypt from 'bcryptjs';
 import { SignJWT } from 'jose';
 import { handleCors } from '../_cors.js';
-
-const sql = neon(process.env.DATABASE_URL);
 
 export default async function handler(req, res) {
   if (handleCors(req, res)) return;
@@ -20,6 +18,7 @@ export default async function handler(req, res) {
   }
 
   try {
+    const sql = getSql();
     const result = await sql`SELECT * FROM admin_users WHERE username = ${username}`;
     
     if (result.length === 0) {

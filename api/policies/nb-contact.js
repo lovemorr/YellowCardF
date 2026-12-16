@@ -1,8 +1,6 @@
-import { neon } from '@neondatabase/serverless';
+import { getSql } from '../_db.js';
 import { handleCors } from '../_cors.js';
 import { getLatestNbContact } from '../_policies-service.js';
-
-const sql = neon(process.env.DATABASE_URL);
 
 export default async function handler(req, res) {
   if (handleCors(req, res)) return;
@@ -19,7 +17,7 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: 'Country prefix required (min 2 characters)' });
     }
 
-    const issuing_nb_contact = await getLatestNbContact(sql, prefix);
+    const issuing_nb_contact = await getLatestNbContact(getSql(), prefix);
     res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
     return res.status(200).json({ issuing_nb_contact });
   } catch (error) {

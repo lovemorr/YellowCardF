@@ -1,7 +1,5 @@
-import { neon } from '@neondatabase/serverless';
+import { getSql } from '../_db.js';
 import { handleCors } from '../_cors.js';
-
-const sql = neon(process.env.DATABASE_URL);
 
 export default async function handler(req, res) {
   if (handleCors(req, res)) return;
@@ -9,6 +7,7 @@ export default async function handler(req, res) {
   const { id } = req.query;
 
   try {
+    const sql = getSql();
     if (req.method === 'GET') {
       const result = await sql`SELECT * FROM yellow_card_policies WHERE id = ${id} LIMIT 1`;
       if (result.length === 0) {

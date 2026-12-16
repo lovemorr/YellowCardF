@@ -152,7 +152,7 @@ export async function getPoliciesPaginated(sql, { page = 1, limit = 25, search =
 /**
  * Verify a Yellow Card number, short-circuiting known-invalid cards before hitting PostgreSQL.
  */
-export async function verifyYellowCardPolicy(sql, yellowCardNumber) {
+export async function verifyYellowCardPolicy(getSqlFn, yellowCardNumber) {
   if (isInvalidYellowCard(yellowCardNumber)) {
     return {
       status: 200,
@@ -160,6 +160,7 @@ export async function verifyYellowCardPolicy(sql, yellowCardNumber) {
     };
   }
 
+  const sql = typeof getSqlFn === 'function' && !getSqlFn.raw ? getSqlFn() : getSqlFn;
   const result = await sql`
     SELECT
       id, yellow_card_number, pic_name, policy_number, issued_on, issued_timestamp,
