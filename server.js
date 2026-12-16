@@ -12,7 +12,7 @@ import {
   getPoliciesPaginated,
   getPoliciesSummary,
   verifyYellowCardPolicy,
-} from './api/_policies-service.js';
+} from './lib/policies-service.js';
 
 const app = express();
 const PORT = 3000;

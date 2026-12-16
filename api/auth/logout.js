@@ -1,4 +1,4 @@
-import { handleCors } from '../_cors.js';
+import { handleCors } from '../../lib/cors.js';
 
 export default async function handler(req, res) {
   if (handleCors(req, res)) return;

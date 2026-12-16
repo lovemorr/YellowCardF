@@ -1,7 +1,7 @@
-import { getSql } from '../_db.js';
+import { getSql } from '../../lib/db.js';
 import bcrypt from 'bcryptjs';
 import { SignJWT } from 'jose';
-import { handleCors } from '../_cors.js';
+import { handleCors } from '../../lib/cors.js';
 
 export default async function handler(req, res) {
   if (handleCors(req, res)) return;

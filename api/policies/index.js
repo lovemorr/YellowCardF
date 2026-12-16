@@ -1,10 +1,10 @@
-import { getSql } from '../_db.js';
-import { handleCors } from '../_cors.js';
+import { getSql } from '../../lib/db.js';
+import { handleCors } from '../../lib/cors.js';
 import {
   getPoliciesForQrExport,
   getPoliciesPaginated,
   getPoliciesSummary,
-} from '../_policies-service.js';
+} from '../../lib/policies-service.js';
 
 export default async function handler(req, res) {
   if (handleCors(req, res)) return;
