@@ -7,12 +7,14 @@
   ],
   "routes": [
     { "src": "/api/(.*)", "dest": "/api/$1" },
+    { "src": "/_next/(.*)", "dest": "/admin/_next/$1" },
     { "src": "/admin/_next/(.*)", "dest": "/admin/_next/$1" },
     { "src": "/admin/(.*)", "dest": "/admin/$1" },
     { "src": "/admin", "dest": "/admin" },
     { "src": "/css/(.*)", "dest": "/public/css/$1" },
     { "src": "/js/(.*)", "dest": "/public/js/$1" },
-    { "src": "/(.*\\.(html|ico|png|svg|txt|webmanifest))", "dest": "/public/$1" },
-    { "src": "/", "dest": "/public/index.html" }
+    { "src": "/(YellowCard-policy-verify\\.html|YellowCard-policyverify\\.html|master_policy_list\\.html|generator\\.html|form\\.html)", "dest": "/public/$1" },
+    { "src": "/", "dest": "/admin" },
+    { "src": "/(.*)", "dest": "/admin/$1" }
   ]
 }

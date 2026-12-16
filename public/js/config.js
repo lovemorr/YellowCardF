@@ -1,11 +1,13 @@
 // API Configuration
-// Use same-origin /api when hosted on Vercel or local backend; fallback for standalone static servers
-const isStandaloneStatic =
+// Use same-origin /api when hosted on lucaselmo.vercel.app or local backend;
+// point yc.comesa.cc (static-only project) and standalone static servers to lucaselmo.vercel.app
+const isSameOriginApiHost =
   typeof window !== 'undefined' &&
-  (window.location.protocol === 'file:' ||
-    ['5500', '5501', '8080'].includes(window.location.port));
+  (window.location.hostname === 'lucaselmo.vercel.app' ||
+    ((window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') &&
+      !['5500', '5501', '8080'].includes(window.location.port)));
 
-const API_BASE_URL = isStandaloneStatic ? 'https://lucaselmo.vercel.app' : '';
+const API_BASE_URL = isSameOriginApiHost ? '' : 'https://lucaselmo.vercel.app';
 
 window.API_CONFIG = {
   baseUrl: API_BASE_URL,
