@@ -778,7 +778,7 @@ export default function PoliciesPage() {
                             />
                           </TableCell>
                           <TableCell>
-                            <Link href={`/policies/${policy.id}/view`} prefetch={false}>
+                            <Link href={`/policies/view?id=${policy.id}`} prefetch={false}>
                               <Badge
                                 variant="outline"
                                 className={
@@ -802,7 +802,7 @@ export default function PoliciesPage() {
                           <TableCell>
                             <div className="flex items-center gap-1">
                               <Link
-                                href={`/policies/${policy.id}/view`}
+                                href={`/policies/view?id=${policy.id}`}
                                 prefetch={false}
                                 className="inline-flex items-center justify-center h-8 w-8 rounded-lg hover:bg-blue-500/10 text-muted-foreground hover:text-blue-500 transition-colors"
                                 title="View policy"
@@ -835,7 +835,7 @@ export default function PoliciesPage() {
                                 )}
                               </button>
                               <Link
-                                href={`/policies/${policy.id}`}
+                                href={`/policies/edit?id=${policy.id}`}
                                 prefetch={false}
                                 className="inline-flex items-center justify-center h-8 w-8 rounded-lg hover:bg-amber-500/10 text-muted-foreground hover:text-amber-500 transition-colors"
                                 title="Edit policy"

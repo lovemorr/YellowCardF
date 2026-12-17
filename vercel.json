@@ -6,6 +6,10 @@
     { "src": "api/**/*.js", "use": "@vercel/node" },
     { "src": "admin/package.json", "use": "@vercel/next" }
   ],
+  "redirects": [
+    { "source": "/policies/:id(\\d+)/view", "destination": "/policies/view?id=:id", "permanent": false },
+    { "source": "/policies/:id(\\d+)", "destination": "/policies/edit?id=:id", "permanent": false }
+  ],
   "rewrites": [
     { "source": "/api/auth/login", "destination": "/api/auth/login.js" },
     { "source": "/api/auth/logout", "destination": "/api/auth/logout.js" },

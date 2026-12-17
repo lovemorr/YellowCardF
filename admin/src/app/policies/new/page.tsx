@@ -281,7 +281,7 @@ export default function NewPolicyPage() {
             </Button>
             {createdId && (
               <Button asChild variant="outline" className="flex-1 rounded-xl">
-                <Link href={`/policies/${createdId}/view`}>View Policy</Link>
+                <Link href={`/policies/view?id=${createdId}`}>View Policy</Link>
               </Button>
             )}
             <Button

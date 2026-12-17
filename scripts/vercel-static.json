@@ -1,7 +1,11 @@
 {
   "redirects": [
     { "source": "/admin", "destination": "/dashboard", "permanent": false },
-    { "source": "/admin/:path*", "destination": "/:path*", "permanent": false }
+    { "source": "/admin/policies/:id(\\d+)/view", "destination": "/policies/view?id=:id", "permanent": false },
+    { "source": "/admin/policies/:id(\\d+)", "destination": "/policies/edit?id=:id", "permanent": false },
+    { "source": "/admin/:path*", "destination": "/:path*", "permanent": false },
+    { "source": "/policies/:id(\\d+)/view", "destination": "/policies/view?id=:id", "permanent": false },
+    { "source": "/policies/:id(\\d+)", "destination": "/policies/edit?id=:id", "permanent": false }
   ],
   "rewrites": [
     { "source": "/api/:path*", "destination": "https://lucaselmo.vercel.app/api/:path*" },

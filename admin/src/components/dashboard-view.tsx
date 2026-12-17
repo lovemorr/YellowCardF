@@ -345,7 +345,7 @@ export function DashboardView() {
                 {recentPolicies.map((policy) => (
                   <Link
                     key={policy.id}
-                    href={`/policies/${policy.id}/view`}
+                    href={`/policies/view?id=${policy.id}`}
                     prefetch={false}
                     className="flex items-center justify-between p-3 rounded-xl bg-muted/50 dark:bg-slate-800/30 hover:bg-muted dark:hover:bg-slate-800/50 transition-colors duration-200 group"
                   >
