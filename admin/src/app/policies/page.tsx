@@ -143,6 +143,11 @@ export default function PoliciesPage() {
     )
       .then((data) => {
         if (!active) return
+        const nextTotalPages = Math.max(1, data.totalPages || 1)
+        if (page > nextTotalPages) {
+          setPage(nextTotalPages)
+          return
+        }
         setPolicies(data.items)
         setTotal(data.total)
         setTotalPages(data.totalPages)

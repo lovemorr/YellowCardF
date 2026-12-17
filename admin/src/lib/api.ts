@@ -449,7 +449,8 @@ export async function deletePolicy(id: number) {
 }
 
 export async function deletePoliciesBatch(ids: number[]) {
-  const res = await fetchApi('/api/policies', {
+  const query = ids.length > 0 && ids.length <= 200 ? `?ids=${ids.join(',')}` : '';
+  const res = await fetchApi(`/api/policies${query}`, {
     method: 'DELETE',
     body: JSON.stringify({ ids }),
   });

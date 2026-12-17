@@ -1,7 +1,7 @@
 import { getSql } from '../../lib/db.js';
 import bcrypt from 'bcryptjs';
 import { SignJWT } from 'jose';
-import { handleCors } from '../../lib/cors.js';
+import { handleCors, parseJsonBody } from '../../lib/cors.js';
 
 export default async function handler(req, res) {
   if (handleCors(req, res)) return;
@@ -11,7 +11,7 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: `Method ${req.method} not allowed` });
   }
 
-  const { username, password } = req.body;
+  const { username, password } = parseJsonBody(req);
 
   if (!username || !password) {
     return res.status(400).json({ error: 'Username and password are required' });

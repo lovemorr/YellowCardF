@@ -1,6 +1,6 @@
 import bcrypt from 'bcryptjs';
 import { getSql } from '../../lib/db.js';
-import { handleCors } from '../../lib/cors.js';
+import { handleCors, parseJsonBody } from '../../lib/cors.js';
 import { requireAuth } from '../../lib/auth.js';
 
 export default async function handler(req, res) {
@@ -23,8 +23,9 @@ export default async function handler(req, res) {
     }
 
     if (req.method === 'POST') {
-      const username = String(req.body?.username || '').trim();
-      const password = String(req.body?.password || '');
+      const payload = parseJsonBody(req);
+      const username = String(payload.username || '').trim();
+      const password = String(payload.password || '');
 
       if (username.length < 2) {
         return res.status(400).json({ error: 'Username must be at least 2 characters' });
@@ -54,7 +55,8 @@ export default async function handler(req, res) {
     }
 
     if (req.method === 'DELETE') {
-      const targetId = Number.parseInt(String(req.query?.id ?? req.body?.id ?? ''), 10);
+      const payload = parseJsonBody(req);
+      const targetId = Number.parseInt(String(req.query?.id ?? payload.id ?? ''), 10);
       if (!Number.isInteger(targetId) || targetId <= 0) {
         return res.status(400).json({ error: 'Valid user ID is required' });
       }

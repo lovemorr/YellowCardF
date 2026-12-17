@@ -1,5 +1,5 @@
 import { getSql } from '../../lib/db.js';
-import { handleCors } from '../../lib/cors.js';
+import { handleCors, parseJsonBody } from '../../lib/cors.js';
 import { requireAuth } from '../../lib/auth.js';
 import { updatePolicyRecord } from '../../lib/policies-service.js';
 
@@ -27,7 +27,7 @@ export default async function handler(req, res) {
       if (!actor) return;
 
       const sql = getSql();
-      const { status, body } = await updatePolicyRecord(sql, numericId, req.body);
+      const { status, body } = await updatePolicyRecord(sql, numericId, parseJsonBody(req));
       return res.status(status).json(body);
     }
 

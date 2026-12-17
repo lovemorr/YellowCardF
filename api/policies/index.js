@@ -1,5 +1,5 @@
 import { getSql } from '../../lib/db.js';
-import { handleCors } from '../../lib/cors.js';
+import { handleCors, parseJsonBody } from '../../lib/cors.js';
 import { requireAuth } from '../../lib/auth.js';
 import {
   createPolicyRecord,
@@ -57,7 +57,7 @@ export default async function handler(req, res) {
       if (!actor) return;
 
       const sql = getSql();
-      const { status, body } = await createPolicyRecord(sql, req.body);
+      const { status, body } = await createPolicyRecord(sql, parseJsonBody(req));
       return res.status(status).json(body);
     }
 
@@ -66,7 +66,8 @@ export default async function handler(req, res) {
       if (!actor) return;
 
       const sql = getSql();
-      const { status, body } = await deletePoliciesBatch(sql, req.body?.ids ?? req.query?.ids);
+      const payload = parseJsonBody(req);
+      const { status, body } = await deletePoliciesBatch(sql, payload.ids ?? req.query?.ids);
       return res.status(status).json(body);
     }
 
