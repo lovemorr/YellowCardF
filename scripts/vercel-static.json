@@ -1,5 +1,15 @@
 {
+  "redirects": [
+    { "source": "/admin", "destination": "/dashboard", "permanent": false },
+    { "source": "/admin/:path*", "destination": "/:path*", "permanent": false }
+  ],
   "rewrites": [
-    { "source": "/api/:path*", "destination": "https://lucaselmo.vercel.app/api/:path*" }
+    { "source": "/api/:path*", "destination": "https://lucaselmo.vercel.app/api/:path*" },
+    { "source": "/_next/:path*", "destination": "https://lucaselmo.vercel.app/_next/:path*" },
+    { "source": "/dashboard", "destination": "https://lucaselmo.vercel.app/dashboard" },
+    { "source": "/login", "destination": "https://lucaselmo.vercel.app/login" },
+    { "source": "/policies", "destination": "https://lucaselmo.vercel.app/policies" },
+    { "source": "/policies/:path*", "destination": "https://lucaselmo.vercel.app/policies/:path*" },
+    { "source": "/users", "destination": "https://lucaselmo.vercel.app/users" }
   ]
 }

@@ -18,7 +18,7 @@ import {
 import { getMe, logout } from "@/lib/api"
 
 const menuItems = [
-  { title: "Dashboard", url: "/", icon: LayoutGrid },
+  { title: "Dashboard", url: "/dashboard", icon: LayoutGrid },
   { title: "Policies", url: "/policies", icon: FileStack },
   { title: "Add Policy", url: "/policies/new", icon: FilePlus2 },
   { title: "Export QR", url: "/policies/export", icon: Package },
@@ -72,7 +72,10 @@ export function AppSidebar() {
           <SidebarGroupContent>
             <SidebarMenu className="space-y-1">
               {menuItems.map((item) => {
-                const isActive = pathname === item.url || (item.url !== '/' && pathname.startsWith(item.url))
+                const isActive =
+                  item.url === "/dashboard"
+                    ? pathname === "/" || pathname === "/dashboard"
+                    : pathname === item.url || pathname.startsWith(item.url)
                 return (
                   <SidebarMenuItem key={item.title}>
                     <SidebarMenuButton 

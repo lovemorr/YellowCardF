@@ -24,7 +24,7 @@ export default function LoginPage() {
     try {
       const data = await login(username, password)
       if (data.success) {
-        router.push("/")
+        router.push("/dashboard")
       } else {
         setError(data.error || "Login failed")
       }
